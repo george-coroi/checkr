@@ -4,12 +4,12 @@ const calc = makeCalc(recall('-calc', {}));
 // [key, what is on it, SHIFT label, ALPHA label, spoken name]
 const FR = '<svg class="fr" viewBox="0 0 14 22"><path d="M1 11h12"/><rect x="3.5" y="1.5" width="7" height="6"/><rect x="3.5" y="14.5" width="7" height="6"/></svg>';
 const PAD = [
-  ['shift', 'SHIFT'], ['alpha', 'ALPHA'], ['pad'], ['menu', 'MENU', 'SETUP'], ['on', 'ON'],
-  ['optn', 'OPTN', '', '', 'Options'], ['abs', '|□|', '', '', 'Absolute value'], ['cube', 'x³', '', '', 'Cubed'], ['logb', 'log<sub>□</sub>□', '', '', 'Log to a base'],
+  ['shift', 'Shift'], ['alpha', 'Alpha'], ['pad'], ['menu', 'Menu', 'Setup'], ['on', 'On'],
+  ['optn', 'Optn', '', '', 'Options'], ['abs', '|□|', '', '', 'Absolute value'], ['cube', 'x³', '', '', 'Cubed'], ['logb', 'log<sub>□</sub>□', '', '', 'Log to a base'],
   ['frac', FR, '□' + FR, '', 'Fraction'], ['sqrt', '√□', '³√□', '', 'Square root'], ['sq', 'x²', '0.□̇', '', 'Squared'], ['pow', 'x<sup>□</sup>', '<sup>□</sup>√□', '', 'Power'], ['log', 'log', '10<sup>□</sup>'], ['ln', 'ln', 'e<sup>□</sup>'],
-  ['neg', '(−)', '', 'A', 'Negative'], ['dms', '°′″', 'FACT', 'B', 'Degrees, minutes, seconds'], ['inv', 'x⁻¹', 'x!', 'C', 'One over'], ['sin', 'sin', 'sin⁻¹', 'D'], ['cos', 'cos', 'cos⁻¹', 'E'], ['tan', 'tan', 'tan⁻¹', 'F'],
-  ['sto', 'STO', 'RECALL', '', 'Store'], ['eng', 'ENG', '←', '', 'Engineering form'], ['lb', '(', '', '', 'Open bracket'], ['rb', ')', ',', 'x', 'Close bracket'], ['sd', 'S⇔D', '<i>a</i> b⁄c', 'y', 'Switch between fraction and decimal'], ['mplus', 'M+', 'M−', 'M', 'Add to memory'],
-  ['7', '7'], ['8', '8'], ['9', '9', 'RESET'], ['del', 'DEL', 'INS', 'UNDO', 'Delete'], ['ac', 'AC', '', '', 'Clear'],
+  ['neg', '(−)', '', 'A', 'Negative'], ['dms', '°′″', 'Fact', 'B', 'Degrees, minutes, seconds'], ['inv', 'x⁻¹', 'x!', 'C', 'One over'], ['sin', 'sin', 'sin⁻¹', 'D'], ['cos', 'cos', 'cos⁻¹', 'E'], ['tan', 'tan', 'tan⁻¹', 'F'],
+  ['sto', 'Sto', 'Recall', '', 'Store'], ['eng', 'Eng', '←', '', 'Engineering form'], ['lb', '(', '', '', 'Open bracket'], ['rb', ')', ',', 'x', 'Close bracket'], ['sd', 'S⇔D', '<i>a</i> b⁄c', 'y', 'Switch between fraction and decimal'], ['mplus', 'M+', 'M−', 'M', 'Add to memory'],
+  ['7', '7'], ['8', '8'], ['9', '9', 'Reset'], ['del', 'Del', 'Ins', 'Undo', 'Delete'], ['ac', 'AC', '', '', 'Clear'],
   ['4', '4'], ['5', '5'], ['6', '6'], ['mul', '×', 'nPr', '', 'Times'], ['div', '÷', 'nCr', '', 'Divide'],
   ['1', '1'], ['2', '2'], ['3', '3'], ['add', '+', 'Pol', '', 'Plus'], ['sub', '−', 'Rec', '', 'Minus'],
   ['0', '0', 'Rnd'], ['dot', '.', 'Ran#', 'RanInt', 'Point'], ['exp', '×10<sup>x</sup>', 'π', 'e', 'Times ten to the power'], ['ans', 'Ans', '%', '', 'Answer'], ['eq', '=', '≈', '', 'Equals'],
@@ -29,10 +29,11 @@ PAD.forEach(([key, face, up, alpha, name], n) => {
     return $('keys').append(d);
   }
   const box = el('div', ''), b = el('button', '', () => hit(key));
-  box.className = `key ${n < 5 ? 'top' : n < 27 ? 'fn' : 'num'} k-${key}`;
-  box.innerHTML = `<small aria-hidden="true"><span>${up || ''}</span><b>${alpha || ''}</b></small>`;
+  box.className = `key${up ? ' has-up' : ''}${alpha ? ' has-alpha' : ''} ${n < 5 ? 'top' : n < 27 ? 'fn' : 'num'} k-${key}`;
   b.innerHTML = face;
   b.setAttribute('aria-label', name || b.textContent);
+  // SHIFT and ALPHA swap what is printed on the keys, so each key only ever shows one thing
+  b.innerHTML = `<span class="plain">${face}</span>${up ? `<span class="up">${up}</span>` : ''}${alpha ? `<span class="alpha">${alpha}</span>` : ''}`;
   box.append(b); $('keys').append(box);
 });
 

@@ -270,6 +270,7 @@ function toText(tokens, pick = []) {
 // fits (optional) says whether a reading agrees with the line above. A close second choice that
 // agrees wins, because a misread symbol is likelier than a slip that looks almost the same.
 const TRUST = 2;
+const SURE = 1;       // every symbol must cost less than this before the live check speaks up about a line
 function read(strokes, brain, valid, fits) {
   strokes = strokes.filter(s => s.length);
   if (!strokes.length) return { text: '', symbols: [] };
@@ -284,8 +285,10 @@ function read(strokes, brain, valid, fits) {
     const q = queue.shift(), text = toText(tokens, q.pick);
     if (first && q.cost - first.cost > TRUST) break;
     if (valid(text)) {
-      const got = { cost: q.cost, text, symbols: syms.map((s, i) => ({ c: s.names[q.pick[i] || 0][0], strokes: s.strokes })) };
-      if (!fits || fits(text)) return got;
+      const sure = !q.cost && syms.every(s => s.names[0][1] < SURE);
+      const got = { cost: q.cost, text, sure, symbols: syms.map((s, i) => ({ c: s.names[q.pick[i] || 0][0], strokes: s.strokes })) };
+      if (!fits) return got;
+      if (fits(text)) return { ...got, sure: true };
       first ??= got;
     }
     for (let i = q.from; i < syms.length; i++) {

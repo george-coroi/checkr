@@ -43,7 +43,7 @@ function addRow(text = '', after = null, strokes = []) {
 
 // Each step is the whole page. Strokes are never changed once drawn, so steps share them and cost little.
 let now = [], past = [], future = [], typed = false;
-const snap = () => rows().map(li => ({ text: li.querySelector('input').value, strokes: li.strokes, symbols: li.symbols, was: li.was, pending: li.pending }));
+const snap = () => rows().map(li => ({ text: li.querySelector('input').value, strokes: li.strokes, symbols: li.symbols, was: li.was, sure: li.sure, pending: li.pending }));
 function commit() {
   past = [...past, now].slice(-200); future = []; now = snap(); typed = false;
   buttons();
@@ -118,9 +118,10 @@ function context(li) {
 // A Pencil point carries its pressure as a third number; a mouse or finger draws an even line
 const wide = p => p[2] == null ? 2.6 : 1.1 + 3.4 * p[2];
 // The first point also says which colour the stroke is; 0 or nothing is plain ink
-const INKS = ['--ink', '--blue', '--red', '--green'];
+// Read from the colour buttons, because a canvas cannot work out light-dark() colours for itself
+const inkOf = n => getComputedStyle(document.querySelector(`[data-ink="${n}"]`)).color;
 function trace(g, s, from = 1) {
-  g.strokeStyle = g.fillStyle = getComputedStyle(document.body).getPropertyValue(INKS[s[0][3] || 0]);
+  g.strokeStyle = g.fillStyle = inkOf(s[0][3] || 0);
   if (s.length === 1) { g.beginPath(); g.arc(s[0][0], s[0][1], wide(s[0]) / 2, 0, 7); g.fill(); return; }
   const mid = i => i < 1 ? s[0] : [(s[i - 1][0] + s[i][0]) / 2, (s[i - 1][1] + s[i][1]) / 2];
   for (let i = from; i < s.length; i++) {
@@ -141,17 +142,21 @@ function draw(li) {
   }
 }
 
-function readInk(li) {
+function reading(li) {
   const above = li.previousElementSibling?.querySelector('input').value;
   const got = read(li.strokes, brain, isMaths, above ? t => follows(above, t) : null);
-  li.symbols = got.symbols; li.pending = false;
-  li.querySelector('input').value = li.was = finish(got.text
+  return { ...got, text: finish(got.text
     .replace(/\(\((\d+|[a-z])\)\//g, '($1/').replace(/\/\((\d+|[a-z])\)\)/g, '/$1)') // ((3)/(7)) reads better as 3/7
     .replace(/(^|=)\(([\da-z]+\/[\da-z]+)\)(?=$|=)/g, '$1$2')
-    .replace(/\^\((\d+)\)/g, (_, d) => [...d].map(c => '⁰¹²³⁴⁵⁶⁷⁸⁹'[c]).join('')));
+    .replace(/\^\((\d+)\)/g, (_, d) => [...d].map(c => '⁰¹²³⁴⁵⁶⁷⁸⁹'[c]).join(''))) };
+}
+function readInk(li) {
+  const got = reading(li);
+  li.symbols = got.symbols; li.sure = got.sure; li.pending = false;
+  li.querySelector('input').value = li.was = got.text;
   if (li.strokes.length && li === page.lastElementChild) addRow();
   now = snap(); // reading belongs to the stroke, so it is not a step of its own
-  edited();
+  edited(li);
 }
 
 // Drops a finger's half-made mark when it turns out to be a tap or a scroll
@@ -216,7 +221,7 @@ function inkPad(li) {
     if (e.type === 'pointercancel' && live.type === 'touch') return dropStroke();
     const { before } = live; live = null;
     draw(li);
-    if (li.strokes !== before && !li.done) { li.pending = true; commit(); edited(); }
+    if (li.strokes !== before && !li.done) { li.pending = true; commit(); edited(li); }
     if (li.pending || li.done) li.wait = setTimeout(li.done || readInk, li.done ? 1100 : 600, li);
   };
   c.addEventListener('pointerup', up);
@@ -326,28 +331,66 @@ function tally() {
   $('watch').textContent = top && top[1] > 1 ? `Watch for ${HELP[top[0]][0]}: ${top[1]} of your last ${slips.length} slips.` : '';
 }
 
+// ---------- the live check ----------
+
+// While you work, a line that does not follow gets a quiet "?" and nothing else. It waits until you have
+// moved on or paused, and stays silent about handwriting it is not sure it read properly.
+const PAUSE = 3000;
+let busy = null, settle;
+function edited(li = null) {
+  checked = false; busy = li; clearTimeout(settle);
+  const rest = () => { if (live) settle = setTimeout(rest, PAUSE); else { busy = null; refresh(); } };
+  if (li) settle = setTimeout(rest, PAUSE);
+  refresh();
+}
+function clear(li) {
+  if (!li.strokes.length) return true;
+  if (li.sure === undefined) { const got = reading(li); li.sure = got.sure || got.text !== li.querySelector('input').value; } // corrected by hand
+  return li.sure;
+}
+function queries(li, m) {
+  if (m.is !== 'wrong' && m.is !== 'note') return false;
+  let above = li.previousElementSibling;
+  while (above && !above.querySelector('input').value) above = above.previousElementSibling;
+  return [li, above].every(r => !r || (r !== busy && !r.pending && clear(r)));
+}
+// Where the writing on a line stops, so the "?" can sit just after it
+const ruler = document.createElement('canvas').getContext('2d');
+function endOf(li, box) {
+  if (li.strokes.length) return Math.max(...li.strokes.flat().map(p => p[0]));
+  ruler.font = getComputedStyle(box).font;
+  return ruler.measureText(box.value).width;
+}
+
 function refresh() {
   const boxes = inputs(), lines = boxes.map(b => b.value), marks = review(lines), byPen = tool !== 'keyboard';
   keep(lines, rows().map(li => li.strokes));
   boxes.forEach((box, i) => {
     let m = marks[i];
-    if (!checked && (byPen || m.is !== 'unread' || box === document.activeElement)) m = { is: m.is === 'blank' ? 'blank' : 'start' };
-    const li = box.parentElement, pen = li.firstElementChild, say = li.lastElementChild;
+    const li = box.parentElement, ask = !checked && queries(li, m), open = ask && li.asked === lines[i];
+    if (!checked && !open && (byPen || m.is !== 'unread' || box === document.activeElement)) m = { is: ask ? 'query' : m.is === 'blank' ? 'blank' : 'start' };
+    const pen = li.firstElementChild, say = li.lastElementChild;
     // Marks stay put until their own line changes, so the page never jumps under the pen
     if (checked) li.marked = lines[i];
-    else if (li.marked === lines[i] && li.marked !== undefined) return;
+    else if (li.marked === lines[i] && li.marked !== undefined && (!ask || /wrong|note/.test(li.className))) return;
     else li.marked = undefined;
     box.setAttribute('aria-label', `Line ${i + 1}`);
     box.setAttribute('aria-invalid', m.is === 'wrong');
     box.placeholder = boxes.length > 1 ? '' : byPen ? '' : 'Type a question, like 3(x + 2) = 18';
     const typedOnly = !li.strokes.length && !!lines[i];
-    const sig = JSON.stringify([m, i, typedOnly]);
+    const sig = JSON.stringify([m, i, typedOnly, m.is === 'query' && endOf(li, box)]);
     if (li.dataset.sig === sig) return;
     li.dataset.sig = sig;
     pen.innerHTML = ICON[m.is]
       ? `<svg viewBox="0 0 24 24" role="img" aria-label="${ICON[m.is][0]}"><path pathLength="1" d="${ICON[m.is][1]}"/></svg>` : '';
     li.className = m.is + (typedOnly ? ' typed' : '');
     say.replaceChildren();
+    if (m.is === 'query') {
+      const b = el('button', '?', () => { li.asked = box.value; refresh(); });
+      b.setAttribute('aria-label', `Look at line ${i + 1} again`);
+      pen.append(b);
+      li.style.setProperty('--end', `${endOf(li, box)}px`);
+    }
     if (m.is === 'unread') say.append(el('p', li.strokes.length ? 'I cannot read this line. Tap the text to correct it.' : 'I cannot read this line.'));
     if (m.is === 'unsure') say.append(el('p', 'I cannot check this kind of step yet.'));
     if (m.is !== 'wrong' && m.is !== 'note') return;
@@ -365,7 +408,6 @@ $('check').onclick = () => {
   if (first) first.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   else if (page.querySelector('.ok')) toast('All good');
 };
-const edited = () => { checked = false; refresh(); };
 
 // ---------- typing ----------
 
@@ -373,8 +415,8 @@ page.addEventListener('input', e => {
   const box = e.target, at = box.selectionStart;
   const left = neat(box.value.slice(0, at)), all = left + neat(box.value.slice(at));
   if (all !== box.value) { box.value = all; box.setSelectionRange(left.length, left.length); }
-  typed = true; buttons();
-  edited();
+  typed = true; box.parentElement.sure = true; buttons();
+  edited(box.parentElement);
 });
 page.addEventListener('focusin', e => { if (e.target.matches('input')) last = e.target; });
 page.addEventListener('focusout', e => {
@@ -383,6 +425,7 @@ page.addEventListener('focusout', e => {
   if (done !== e.target.value) e.target.value = done;
   teach(e.target.parentElement);
   if (typed) commit();
+  if (busy === e.target.parentElement) busy = null;
   setTimeout(refresh);
 });
 page.addEventListener('keydown', e => {
@@ -442,7 +485,7 @@ addEventListener('pointerdown', e => { if (e.target.matches?.('canvas')) showSym
 
 function showPage(n) {
   rows().forEach(li => clearTimeout(li.wait));
-  live = null; checked = false; document.body.classList.remove('reading');
+  live = null; checked = false; busy = null; clearTimeout(settle); document.body.classList.remove('reading');
   page.replaceChildren();
   const lines = n.lines.length ? n.lines : [''];
   lines.forEach((l, i) => addRow(l, null, n.ink[i] || []));

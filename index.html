@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>checkr</title>
-<meta name="description" content="Write your algebra, press Check, and find the line that went wrong.">
+<meta name="description" content="Write your algebra and get a quiet question mark next to the line that went wrong.">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="checkr">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -46,9 +46,9 @@
 </div>
 <div id="symbols" class="glass" role="group" aria-label="Maths symbols"></div>
 
-<section id="calc" aria-label="Clicker, the calculator">
-  <div id="plate"><strong>clicker</strong><span>scientific calculator</span><button id="calc-close" aria-label="Close the calculator"><svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></svg></button></div>
-  <div id="bezel"><div id="lcd"><div id="calc-flags"></div><div id="calc-in"></div><div id="calc-out" aria-live="polite"></div></div></div>
+<section id="calc" class="glass" aria-label="Clicker, the calculator">
+  <div id="plate"><strong>clicker</strong><button class="icon" id="calc-close" aria-label="Close the calculator"><svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></svg></button></div>
+  <div id="lcd"><div id="calc-flags"></div><div id="calc-in"></div><div id="calc-out" aria-live="polite"></div></div>
   <div id="keys"></div>
 </section>
 
@@ -90,14 +90,15 @@
 
 <dialog id="guide" class="glass" aria-labelledby="guide-title">
   <h2 id="guide-title">How to use checkr</h2>
-  <p>Work through your questions without stopping, then press Check. A tick means your answer follows from your first line. Otherwise it points to the first line to look at again, and you can ask for a hint.</p>
+  <p>Just write. If a line does not follow from the one above, a small ? appears next to it once you move on or pause. Carry on, or tap it for a nudge.</p>
+  <p>When your writing is hard to read, checkr stays quiet instead of guessing. So press Check at the end: it looks at every line, and a tick means your answer follows from your first line.</p>
   <h3>Writing</h3>
   <p>Write one step on each line. When you press Check, what it read appears underneath. If that is wrong, tap the text and correct it, and the app learns your writing. It starts out knowing x and y. Other letters switch on once you type them.</p>
   <p>Draw fractions with a flat line. Leave a line empty to start a new question.</p>
   <h3>Gestures</h3>
   <p>Tap with two fingers to undo and three to redo. Once you have used an Apple Pencil, your fingers only scroll.</p>
   <h3>The two circles</h3>
-  <p>In the bottom left corner. One opens maths symbols for typing. The other opens clicker, a calculator with the keys of a Casio fx-83GTX. Drag it by its name to move it. S⇔D switches between a fraction and a decimal, and MENU has statistics, tables and ratios.</p>
+  <p>In the bottom left corner. One opens maths symbols for typing. The other opens clicker, a calculator with the keys of a Casio fx-83GTX. Shift and Alpha change what the keys show. Drag it by its name to move it. S⇔D switches between a fraction and a decimal, and Menu has statistics, tables and ratios.</p>
   <h3>Typing</h3>
   <p>One step per line, then Enter. x^2 becomes x², sqrt becomes √, * becomes ×, &lt;= becomes ≤ and pi becomes π. Write two answers as “x = 2 or x = 3”. Angles are in degrees.</p>
   <form method="dialog" class="row"><button class="quiet">Done</button></form>
