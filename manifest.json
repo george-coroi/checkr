@@ -1,1 +1,1 @@
-{ "name": "checkr", "short_name": "checkr", "start_url": "./", "display": "standalone", "background_color": "#f6cdbe", "theme_color": "#f6cdbe", "icons": [{ "src": "icon.png", "sizes": "512x512", "type": "image/png" }] }
+{ "name": "checkr", "short_name": "checkr", "start_url": "./", "display": "standalone", "background_color": "#ffffff", "theme_color": "#ffffff", "icons": [{ "src": "icon.png", "sizes": "512x512", "type": "image/png" }] }

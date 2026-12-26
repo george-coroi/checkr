@@ -9,7 +9,7 @@ const ICON = {
 const store = (k, v) => { try { localStorage.setItem(KEY + k, JSON.stringify(v)); } catch { toast('This page is too full to save'); } };
 const recall = (k, or) => { try { return JSON.parse(localStorage.getItem(KEY + k)) ?? or; } catch { return or; } };
 const el = (tag, text, click) => { const e = Object.assign(document.createElement(tag), { textContent: text }); if (click) e.onclick = click; return e; };
-let tool = 'pen', last = null, toastTimer;
+let tool = 'pen', colour = 0, last = null, toastTimer;
 
 function toast(text) {
   $('toast').textContent = text; $('toast').classList.add('on');
@@ -46,7 +46,7 @@ function commit() {
 const buttons = () => { $('undo').disabled = !past.length && !typed; $('redo').disabled = !future.length; };
 
 function travel(from, to, word) {
-  if (lesson.open || $('guide').open) return;
+  if (document.querySelector('dialog[open]') || note?.deleted) return;
   dropStroke();
   if (typed) commit();
   if (!from().length) return;
@@ -106,13 +106,15 @@ let penSeen = recall('-pencil', false), live = null; // live: the stroke or rub-
 
 function context(li) {
   const g = li.querySelector('canvas').getContext('2d');
-  g.strokeStyle = g.fillStyle = getComputedStyle(li).color;
   g.lineCap = g.lineJoin = 'round';
   return g;
 }
 // A Pencil point carries its pressure as a third number; a mouse or finger draws an even line
-const wide = p => p[2] === undefined ? 2.6 : 1.1 + 3.4 * p[2];
+const wide = p => p[2] == null ? 2.6 : 1.1 + 3.4 * p[2];
+// The first point also says which colour the stroke is; 0 or nothing is plain ink
+const INKS = ['--ink', '--blue', '--red', '--green'];
 function trace(g, s, from = 1) {
+  g.strokeStyle = g.fillStyle = getComputedStyle(document.body).getPropertyValue(INKS[s[0][3] || 0]);
   if (s.length === 1) { g.beginPath(); g.arc(s[0][0], s[0][1], wide(s[0]) / 2, 0, 7); g.fill(); return; }
   const mid = i => i < 1 ? s[0] : [(s[i - 1][0] + s[i][0]) / 2, (s[i - 1][1] + s[i][1]) / 2];
   for (let i = from; i < s.length; i++) {
@@ -186,7 +188,9 @@ function inkPad(li) {
     live = { li, id: e.pointerId, type: e.pointerType, before: li.strokes, stroke: null };
     try { c.setPointerCapture(e.pointerId); } catch {}
     if (tool === 'eraser' && !li.done) return rub(li, at(e));
-    live.stroke = [at(e)];
+    const first = at(e);
+    if (colour && !li.done) { first[2] ??= null; first[3] = colour; }
+    live.stroke = [first];
     li.strokes = [...li.strokes, live.stroke];
     trace(context(li), live.stroke);
   });
@@ -261,12 +265,17 @@ function setTool(t) {
   document.body.classList.toggle('pen-mode', t !== 'keyboard');
   for (const b of document.querySelectorAll('[data-tool]')) b.setAttribute('aria-pressed', b.dataset.tool === t);
   store('-pen', t !== 'keyboard');
-  rows().forEach(draw); refresh();
+  redraw(); refresh();
 }
+document.querySelectorAll('[data-ink]').forEach(b => b.onclick = () => {
+  colour = +b.dataset.ink;
+  document.querySelectorAll('[data-ink]').forEach(o => o.setAttribute('aria-pressed', o === b));
+  if (tool !== 'pen') setTool('pen');
+});
 for (const b of document.querySelectorAll('[data-tool]')) b.onclick = () => setTool(b.dataset.tool);
 const redraw = () => [...rows(), pad].forEach(draw);
 addEventListener('resize', redraw);
-matchMedia('(prefers-color-scheme: dark)').addEventListener('change', redraw);
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { redraw(); list(); });
 
 // ---------- checking ----------
 
@@ -313,21 +322,25 @@ function tally() {
 
 function refresh() {
   const boxes = inputs(), lines = boxes.map(b => b.value), marks = review(lines), byPen = tool !== 'keyboard';
-  store('', lines);
-  store('-ink', rows().map(li => li.strokes));
+  keep(lines, rows().map(li => li.strokes));
   boxes.forEach((box, i) => {
     let m = marks[i];
-    if (!checked && (m.is !== 'unread' || box === document.activeElement)) m = { is: m.is === 'blank' ? 'blank' : 'start' };
+    if (!checked && (byPen || m.is !== 'unread' || box === document.activeElement)) m = { is: m.is === 'blank' ? 'blank' : 'start' };
     const li = box.parentElement, pen = li.firstElementChild, say = li.lastElementChild;
+    // Marks stay put until their own line changes, so the page never jumps under the pen
+    if (checked) li.marked = lines[i];
+    else if (li.marked === lines[i] && li.marked !== undefined) return;
+    else li.marked = undefined;
     box.setAttribute('aria-label', `Line ${i + 1}`);
     box.setAttribute('aria-invalid', m.is === 'wrong');
-    box.placeholder = boxes.length > 1 ? '' : byPen ? 'Write a question above, like 3(x + 2) = 18' : 'Type a question, like 3(x + 2) = 18';
-    const sig = JSON.stringify([m, i, li.strokes.length > 0]);
+    box.placeholder = boxes.length > 1 ? '' : byPen ? '' : 'Type a question, like 3(x + 2) = 18';
+    const typedOnly = !li.strokes.length && !!lines[i];
+    const sig = JSON.stringify([m, i, typedOnly]);
     if (li.dataset.sig === sig) return;
     li.dataset.sig = sig;
     pen.innerHTML = ICON[m.is]
-      ? `<svg viewBox="0 0 24 24" role="img" aria-label="${ICON[m.is][0]}"><path pathLength="1" d="${ICON[m.is][1]}"/></svg>` : m.is === 'blank' ? '' : i + 1;
-    li.className = m.is;
+      ? `<svg viewBox="0 0 24 24" role="img" aria-label="${ICON[m.is][0]}"><path pathLength="1" d="${ICON[m.is][1]}"/></svg>` : '';
+    li.className = m.is + (typedOnly ? ' typed' : '');
     say.replaceChildren();
     if (m.is === 'unread') say.append(el('p', li.strokes.length ? 'I cannot read this line. Tap the text to correct it.' : 'I cannot read this line.'));
     if (m.is === 'unsure') say.append(el('p', 'I cannot check this kind of step yet.'));
@@ -340,6 +353,7 @@ function refresh() {
 $('check').onclick = () => {
   document.activeElement.blur();
   rows().forEach(li => { if (li.pending) { clearTimeout(li.wait); readInk(li); } });
+  document.body.classList.add('reading');
   checked = true; refresh();
   const first = page.querySelector('.wrong, .note');
   if (first) first.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
@@ -392,18 +406,32 @@ for (const c of ['²', '√', '±', '×', '/', '(', ')', '≤', '≥', 'π']) {
 
 // ---------- start ----------
 
-const load = (lines, ink = []) => { rows().forEach(li => clearTimeout(li.wait)); page.replaceChildren(); lines.forEach((l, i) => addRow(l, null, ink[i] || [])); edited(); };
-$('fresh').onclick = () => {
-  $('menu').hidePopover();
-  if (typed) commit();
-  load(['']); commit(); scrollTo(0, 0); toast('New page. Undo brings the old one back');
-  if (tool === 'keyboard') inputs()[0].focus();
-};
+function showPage(n) {
+  rows().forEach(li => clearTimeout(li.wait));
+  live = null; checked = false; document.body.classList.remove('reading');
+  page.replaceChildren();
+  const lines = n.lines.length ? n.lines : [''];
+  lines.forEach((l, i) => addRow(l, null, n.ink[i] || []));
+  // Always leave a fresh line to write on
+  if (page.lastElementChild.strokes.length || (tool !== 'keyboard' && lines.at(-1))) addRow();
+  n.lines = inputs().map(b => b.value); n.ink = rows().map(li => li.strokes);
+  past = []; future = []; typed = false; now = snap();
+  refresh(); buttons(); scrollTo(0, 0);
+}
 
-const saved = recall('', null), byPen = recall('-pen', matchMedia('(any-pointer: coarse)').matches);
-if (Array.isArray(saved) && saved.length) load(saved.map(String), recall('-ink', []));
-else load(byPen ? [''] : ['3(x + 2) = 18', '3x + 2 = 18', '3x = 16']);
-now = snap();
-setTool(byPen ? 'pen' : 'keyboard');
-buttons(); tally();
-if (location.protocol === 'https:') navigator.serviceWorker?.register('sw.js');
+const squared = on => { document.body.classList.toggle('squared', on); $('grid').textContent = on ? 'Plain paper' : 'Squared paper'; store('-squared', on); };
+$('grid').onclick = () => { $('menu').hidePopover(); squared(!document.body.classList.contains('squared')); };
+$('maker-no').onclick = () => $('maker').close('');
+
+// Keep the tools above the on-screen keyboard
+const view = window.visualViewport;
+const lift = () => document.body.style.setProperty('--kb', `${Math.max(0, innerHeight - view.height - view.offsetTop)}px`);
+view?.addEventListener('resize', lift); view?.addEventListener('scroll', lift);
+
+async function setUp() {
+  squared(recall('-squared', false));
+  setTool(recall('-pen', matchMedia('(any-pointer: coarse)').matches) ? 'pen' : 'keyboard');
+  buttons(); tally();
+  try { await start(); } catch (e) { console.error(e); toast('Could not open your notes'); }
+  if (location.protocol === 'https:') navigator.serviceWorker?.register('sw.js');
+}

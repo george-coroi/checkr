@@ -1,0 +1,203 @@
+// The library: every note is its own record in the browser's database (IndexedDB), on this device only.
+// {id, title, folder, made, edited, deleted, lines: ['2x = 4', ...], ink: [[stroke, ...], ...]}
+
+const BIN = '\u0000bin', DAY = 864e5;
+let notes = [], note = null, folder = null, folders = recall('-folders', []), db = null, saving = null;
+const dirty = new Set();
+
+const openDb = () => new Promise((yes, no) => {
+  const r = indexedDB.open('checkr', 1);
+  r.onupgradeneeded = () => r.result.createObjectStore('notes', { keyPath: 'id' });
+  r.onsuccess = () => yes(r.result); r.onerror = () => no(r.error);
+});
+const run_ = (mode, act) => new Promise((yes, no) => {
+  const t = db.transaction('notes', mode), q = act(t.objectStore('notes'));
+  t.oncomplete = () => yes(q?.result); t.onerror = t.onabort = () => no(t.error);
+});
+function save(n) {
+  dirty.add(n);
+  clearTimeout(saving); saving = setTimeout(flush, 400);
+}
+async function flush() {
+  clearTimeout(saving);
+  const now = [...dirty]; dirty.clear();
+  if (!now.length) return;
+  list();
+  try { await run_('readwrite', s => { now.forEach(n => s.put(n)); }); }
+  catch { now.forEach(n => dirty.add(n)); toast('Could not save. Is the iPad full?'); }
+}
+addEventListener('visibilitychange', () => { if (document.hidden) flush(); });
+addEventListener('pagehide', flush);
+
+const isEmpty = n => !n.title && !n.lines.some(Boolean) && !n.ink.some(k => k.length);
+const nameOf = n => n.title || n.lines.find(Boolean) || 'New Note';
+
+// Called whenever the page is redrawn; only a real change counts as an edit
+function keep(lines, ink) {
+  if (!note) return;
+  const same = lines.length === note.lines.length && lines.every((l, i) => l === note.lines[i] && ink[i] === note.ink[i]);
+  if (same) return;
+  note.lines = lines; note.ink = ink; note.edited = Date.now();
+  save(note);
+}
+
+function openNote(n) {
+  if (note && note !== n) leave();
+  note = n; store('-open', n.id);
+  $('title').value = n.title;
+  $('when').textContent = new Date(n.edited).toLocaleString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  $('gone').hidden = !n.deleted; page.inert = $('title').inert = !!n.deleted;
+  showPage(n);
+  if (matchMedia('(max-width: 900px)').matches) side(false);
+  list();
+}
+// An untouched note is not worth keeping
+function leave() {
+  if (typed) commit();
+  rows().forEach(li => { if (li.pending) { clearTimeout(li.wait); readInk(li); } });
+  if (isEmpty(note)) erase(note);
+}
+function erase(n) {
+  notes = notes.filter(x => x !== n); dirty.delete(n);
+  run_('readwrite', s => { s.delete(n.id); }).catch(() => toast('Could not delete that note'));
+}
+function newNote() {
+  if (note && isEmpty(note) && !note.deleted) return openNote(note);
+  const at = Date.now();
+  const n = { id: `${at}-${Math.random().toString(36).slice(2, 8)}`, title: '', folder: folder === BIN ? null : folder, made: at, edited: at, deleted: 0, lines: [''], ink: [[]] };
+  notes.push(n);
+  if (folder === BIN) folder = null;
+  openNote(n);
+}
+const shown = () => {
+  const q = $('find').value.trim().toLowerCase();
+  return notes.filter(n => (folder === BIN ? n.deleted : !n.deleted && (!folder || n.folder === folder))
+    && (!q || `${n.title} ${n.lines.join(' ')}`.toLowerCase().includes(q))).sort((a, b) => b.edited - a.edited);
+};
+const openNext = () => { const n = shown()[0]; n ? openNote(n) : newNote(); };
+
+function group(at) {
+  const start = new Date().setHours(0, 0, 0, 0);
+  if (at >= start) return 'Today';
+  if (at >= start - DAY) return 'Yesterday';
+  if (at >= start - 7 * DAY) return 'Previous 7 days';
+  if (at >= start - 30 * DAY) return 'Previous 30 days';
+  return new Date(at).toLocaleString('en-GB', { month: 'long', year: 'numeric' });
+}
+const stamp = at => group(at) === 'Today' ? new Date(at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : new Date(at).toLocaleDateString('en-GB');
+
+// A small picture of the first few lines of ink
+function thumb(n) {
+  const c = document.createElement('canvas'); c.width = c.height = 104;
+  const g = c.getContext('2d'), k = 104 / 430;
+  g.scale(k, k); g.lineCap = g.lineJoin = 'round'; g.strokeStyle = getComputedStyle(document.body).color;
+  n.ink.slice(0, 3).forEach((strokes, i) => strokes.forEach(s => {
+    g.lineWidth = 7; g.beginPath(); g.moveTo(s[0][0] + 10, s[0][1] + i * 143);
+    for (const p of s) g.lineTo(p[0] + 10, p[1] + i * 143);
+    g.stroke();
+  }));
+  c.setAttribute('aria-hidden', 'true');
+  return c;
+}
+
+function list() {
+  $('where').textContent = folder === BIN ? 'Recently Deleted' : folder || 'All Notes';
+  const box = $('list'), all = shown(), top = box.scrollTop;
+  $('total').textContent = `${all.length} ${all.length === 1 ? 'note' : 'notes'}`;
+  box.replaceChildren();
+  let head = '';
+  for (const n of all) {
+    if (group(n.edited) !== head) box.append(el('h2', head = group(n.edited)));
+    const b = el('button', '', () => openNote(n)), text = document.createElement('span');
+    b.className = 'file'; b.setAttribute('aria-current', n === note);
+    const name = nameOf(n);
+    text.append(el('b', name), el('small', `${stamp(n.edited)}  ${n.lines.filter(l => l && l !== name)[0] || (n.ink.some(k => k.length) ? 'Handwritten note' : 'No more text')}`));
+    if (!folder && n.folder) text.append(el('small', n.folder));
+    b.append(text);
+    if (n.ink.some(k => k.length)) b.append(thumb(n));
+    box.append(b);
+  }
+  if (!all.length) box.append(el('p', $('find').value ? 'No notes match that.' : 'No notes here yet.'));
+  box.scrollTop = top;
+}
+
+function side(open) { document.body.classList.toggle('side', open); setTimeout(redraw, 0); }
+
+// ---------- folders ----------
+
+function pickFolder(title, choices, pick) {
+  $('pick-title').textContent = title;
+  $('choices').replaceChildren(...choices.map(([name, value, on]) => {
+    const b = el('button', name, () => { $('picker').close(); pick(value); });
+    b.className = 'item'; b.setAttribute('aria-current', !!on);
+    return b;
+  }));
+  $('picker').showModal();
+}
+function addFolder(then) {
+  $('folder-name').value = ''; $('maker').returnValue = ''; $('maker').showModal();
+  $('maker').onclose = () => {
+    const name = $('folder-name').value.trim().slice(0, 60);
+    if ($('maker').returnValue !== 'ok' || !name) return;
+    if (!folders.includes(name)) { folders = [...folders, name].sort((a, b) => a.localeCompare(b)); store('-folders', folders); }
+    then(name);
+  };
+}
+const go = f => { folder = f; $('find').value = ''; list(); };
+$('where-button').onclick = () => {
+  const count = f => notes.filter(n => !n.deleted && n.folder === f).length;
+  pickFolder('Folders', [
+    ['All Notes', null, !folder], ...folders.map(f => [`${f} (${count(f)})`, f, folder === f]), ['Recently Deleted', BIN, folder === BIN], ['New Folder…', '\u0000new'],
+    ...(folder && folder !== BIN ? [[`Remove “${folder}” (its notes stay)`, '\u0000drop']] : []),
+  ], v => {
+    if (v === '\u0000new') return addFolder(go);
+    if (v === '\u0000drop') {
+      for (const n of notes) if (n.folder === folder) { n.folder = null; save(n); }
+      folders = folders.filter(f => f !== folder); store('-folders', folders);
+      return go(null);
+    }
+    go(v);
+  });
+};
+$('move').onclick = () => {
+  $('menu').hidePopover();
+  const to = f => { note.folder = f; save(note); list(); toast(f ? `Moved to ${f}` : 'Moved to All Notes'); };
+  pickFolder('Move to', [['No folder', null, !note.folder], ...folders.map(f => [f, f, note.folder === f]), ['New Folder…', '\u0000new']], v => v === '\u0000new' ? addFolder(to) : to(v));
+};
+$('bin').onclick = () => {
+  $('menu').hidePopover();
+  if (note.deleted) return;
+  if (!isEmpty(note)) { note.deleted = Date.now(); save(note); toast('Moved to Recently Deleted'); }
+  openNext();
+};
+$('recover').onclick = () => { note.deleted = 0; save(note); folder = null; openNote(note); };
+$('forever').onclick = () => $('sure').showModal();
+$('sure').onclose = () => {
+  if ($('sure').returnValue !== 'ok') return;
+  $('sure').returnValue = '';
+  const n = note; note = null; erase(n); openNext();
+};
+
+$('find').oninput = list;
+$('title').oninput = () => { note.title = $('title').value; note.edited = Date.now(); save(note); };
+$('title').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('title').blur(); if (tool === 'keyboard') inputs()[0].focus(); } };
+for (const b of document.querySelectorAll('.new')) b.onclick = newNote;
+for (const b of document.querySelectorAll('.toggle')) b.onclick = () => side(!document.body.classList.contains('side'));
+$('shade').onclick = () => side(false);
+
+async function start() {
+  db = await openDb();
+  notes = await run_('readonly', s => s.getAll());
+  for (const n of notes) if (n.deleted && n.deleted < Date.now() - 30 * DAY) erase(n);
+  const old = recall('', null); // the single page from before there were notes
+  if (!recall('-moved', false)) {
+    const n = { id: 'first', title: '', folder: null, made: Date.now(), edited: Date.now(), deleted: 0, lines: [], ink: [] };
+    if (Array.isArray(old)) { const ink = recall('-ink', []); n.lines = old.map(String); n.ink = old.map((_, i) => ink[i] || []); }
+    if (n.lines.length && !isEmpty(n)) { notes.push(n); await run_('readwrite', s => { s.put(n); }); }
+    store('-moved', true);
+  }
+  navigator.storage?.persist?.();
+  document.body.classList.toggle('side', !matchMedia('(max-width: 900px)').matches);
+  const last = notes.find(n => n.id === recall('-open', '') && !n.deleted);
+  last ? openNote(last) : openNext();
+}

@@ -14,14 +14,25 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header class="bar">
-  <h1 class="glass">checkr</h1>
-  <div class="tools glass" role="group" aria-label="Tools">
-    <button class="icon" data-tool="pen" aria-label="Pen"><svg viewBox="0 0 24 24"><path d="M4 20l1.2-4.6L16.6 4a1.9 1.9 0 0 1 2.7 0l.7.7a1.9 1.9 0 0 1 0 2.7L8.6 18.8zM14.5 6.1l3.4 3.4"/></svg></button>
-    <button class="icon" data-tool="eraser" aria-label="Eraser"><svg viewBox="0 0 24 24"><path d="M9 20l-5-5a1.8 1.8 0 0 1 0-2.6l8.4-8.4a1.8 1.8 0 0 1 2.6 0l5 5a1.8 1.8 0 0 1 0 2.6L11.6 20zM8 8.4l7.6 7.6M9 20h11"/></svg></button>
-    <button class="icon" data-tool="keyboard" aria-label="Keyboard"><svg viewBox="0 0 24 24"><rect x="2.5" y="5.5" width="19" height="13" rx="3"/><path d="M6.5 9.5v.01M10.2 9.5v.01M13.8 9.5v.01M17.5 9.5v.01M6.5 12.5v.01M17.5 12.5v.01M10.2 12.5v.01M13.8 12.5v.01M8.5 15.5h7"/></svg></button>
+<aside class="glass" aria-label="Notes">
+  <div class="aside-top">
+    <button class="icon toggle" aria-label="Hide the notes list"><svg viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="15" rx="3.5"/><path d="M9.5 4.5v15M5.8 8.5h1M5.8 11.5h1"/></svg></button>
+    <button class="icon new" aria-label="New note"><svg viewBox="0 0 24 24"><path d="M12 4.5H7.5a3 3 0 0 0-3 3v9a3 3 0 0 0 3 3h9a3 3 0 0 0 3-3V12M10 14l.6-2.8L18.4 3.5a1.4 1.4 0 0 1 2 2l-7.7 7.8z"/></svg></button>
   </div>
-  <div class="glass">
+  <button id="where-button" aria-label="Change folder"><span id="where">All Notes</span><svg viewBox="0 0 24 24"><path d="M7 10l5 5 5-5"/></svg></button>
+  <p id="total"></p>
+  <input id="find" type="search" placeholder="Search" aria-label="Search notes" autocomplete="off">
+  <div id="list"></div>
+  <p id="watch" role="status"></p>
+</aside>
+<div id="shade"></div>
+
+<header class="bar">
+  <div class="glass when-closed">
+    <button class="icon toggle" aria-label="Show the notes list"><svg viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="15" rx="3.5"/><path d="M9.5 4.5v15M5.8 8.5h1M5.8 11.5h1"/></svg></button>
+    <button class="icon new" aria-label="New note"><svg viewBox="0 0 24 24"><path d="M12 4.5H7.5a3 3 0 0 0-3 3v9a3 3 0 0 0 3 3h9a3 3 0 0 0 3-3V12M10 14l.6-2.8L18.4 3.5a1.4 1.4 0 0 1 2 2l-7.7 7.8z"/></svg></button>
+  </div>
+  <div class="glass right">
     <button class="icon" id="undo" aria-label="Undo"><svg viewBox="0 0 24 24"><path d="M8.5 4.5L4 9l4.5 4.5M4 9h10a5.5 5.5 0 0 1 0 11h-3"/></svg></button>
     <button class="icon" id="redo" aria-label="Redo"><svg viewBox="0 0 24 24"><path d="M15.5 4.5L20 9l-4.5 4.5M20 9H10a5.5 5.5 0 0 0 0 11h3"/></svg></button>
     <button class="icon" popovertarget="menu" aria-label="More"><svg viewBox="0 0 24 24" style="stroke-width:3.4"><path d="M6 12v.01M12 12v.01M18 12v.01"/></svg></button>
@@ -29,17 +40,34 @@
 </header>
 
 <div id="menu" class="glass" popover>
-  <button class="item" id="fresh">New page</button>
+  <button class="item" id="move">Move to a folder</button>
+  <button class="item" id="grid">Squared paper</button>
   <button class="item" id="teach">Teach it my writing</button>
   <button class="item" id="help">How to use checkr</button>
+  <button class="item danger" id="bin">Delete note</button>
 </div>
 
-<main><ol id="lines"></ol></main>
+<main>
+  <div id="gone" hidden><p>This note is deleted. It goes for good after 30 days.</p><button class="quiet" id="recover">Recover</button><button class="quiet danger" id="forever">Delete now</button></div>
+  <p id="when"></p>
+  <input id="title" placeholder="Title" aria-label="Title" autocomplete="off" enterkeyhint="done">
+  <ol id="lines"></ol>
+</main>
 
 <div class="dock glass">
   <div class="keys" role="group" aria-label="Maths symbols"></div>
-  <div><button class="main" id="check">Check</button><p id="watch" role="status"></p></div>
+  <div class="tools">
+    <span role="group" aria-label="Tools"><button class="icon" data-tool="pen" aria-label="Pen"><svg viewBox="0 0 24 24"><path d="M4 20l1.2-4.6L16.6 4a1.9 1.9 0 0 1 2.7 0l.7.7a1.9 1.9 0 0 1 0 2.7L8.6 18.8zM14.5 6.1l3.4 3.4"/></svg></button>
+    <button class="icon" data-tool="eraser" aria-label="Eraser"><svg viewBox="0 0 24 24"><path d="M9 20l-5-5a1.8 1.8 0 0 1 0-2.6l8.4-8.4a1.8 1.8 0 0 1 2.6 0l5 5a1.8 1.8 0 0 1 0 2.6L11.6 20zM8 8.4l7.6 7.6M9 20h11"/></svg></button>
+    <button class="icon" data-tool="keyboard" aria-label="Keyboard"><svg viewBox="0 0 24 24"><rect x="2.5" y="5.5" width="19" height="13" rx="3"/><path d="M6.5 9.5v.01M10.2 9.5v.01M13.8 9.5v.01M17.5 9.5v.01M6.5 12.5v.01M17.5 12.5v.01M10.2 12.5v.01M13.8 12.5v.01M8.5 15.5h7"/></svg></button></span>
+    <span class="inks" role="group" aria-label="Pen colour"><button data-ink="0" aria-pressed="true" aria-label="Black"></button><button data-ink="1" aria-pressed="false" aria-label="Blue"></button><button data-ink="2" aria-pressed="false" aria-label="Red"></button><button data-ink="3" aria-pressed="false" aria-label="Green"></button></span>
+    <button class="main" id="check">Check</button>
+  </div>
 </div>
+
+<dialog id="picker" class="glass" aria-labelledby="pick-title"><h2 id="pick-title"></h2><div id="choices"></div><form method="dialog" class="row"><button class="quiet">Cancel</button></form></dialog>
+<dialog id="maker" class="glass" aria-labelledby="maker-title"><form method="dialog"><h2 id="maker-title">New Folder</h2><input id="folder-name" placeholder="Name, like Quadratics" aria-label="Folder name" maxlength="60" autocomplete="off"><div class="row"><button class="quiet" type="button" id="maker-no">Cancel</button><button class="main" value="ok">Create</button></div></form></dialog>
+<dialog id="sure" class="glass" aria-labelledby="sure-title"><h2 id="sure-title">Delete this note for good?</h2><p>You cannot get it back.</p><form method="dialog" class="row"><button class="quiet">Cancel</button><button class="quiet danger" value="ok">Delete</button></form></dialog>
 
 <dialog id="lesson" class="glass" aria-labelledby="copy">
   <h2 id="copy"></h2>
@@ -52,8 +80,8 @@
   <h2 id="guide-title">How to use checkr</h2>
   <p>Work through your questions without stopping, then press Check. A tick means your answer follows from your first line. Otherwise it points to the first line to look at again, and you can ask for a hint.</p>
   <h3>Writing</h3>
-  <p>Write one step in each space and pause. What was read appears underneath. If it is wrong, tap that text and correct it, and the app learns your writing. It starts out knowing x and y. Other letters switch on once you type them.</p>
-  <p>Draw fractions with a flat line. Leave a space empty to start a new question.</p>
+  <p>Write one step on each line. When you press Check, what it read appears underneath. If that is wrong, tap the text and correct it, and the app learns your writing. It starts out knowing x and y. Other letters switch on once you type them.</p>
+  <p>Draw fractions with a flat line. Leave a line empty to start a new question.</p>
   <h3>Gestures</h3>
   <p>Tap with two fingers to undo and three to redo. Once you have used an Apple Pencil, your fingers only scroll.</p>
   <h3>Typing</h3>
@@ -66,5 +94,7 @@
 <script src="model.js"></script>
 <script src="ink.js"></script>
 <script src="app.js"></script>
+<script src="notes.js"></script>
+<script>setUp();</script>
 </body>
 </html>
