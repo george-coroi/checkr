@@ -380,7 +380,7 @@ const makeCalc = (() => {
         done = null; error = e.calc ? e.message : 'Not possible';
       }
     }
-    const screen = () => ({ angle: st.angle, memory: st.m.f !== 0, input: draw(main, done || error ? null : cur), output: done ? done[done.as] : '', error,
+    const screen = () => ({ angle: st.angle, memory: st.m.f !== 0, empty: !main.k.length, input: draw(main, done || error ? null : cur), output: done ? done[done.as] : '', error,
       swap: done?.exact && done.decimal ? (done.as === 'exact' ? 'Decimal' : 'Exact') : '' });
     return { press, screen, save: () => ({ set: { angle: st.angle }, ans: wrap(st.ans), vars: { M: wrap(st.m) } }) };
   };

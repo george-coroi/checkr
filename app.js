@@ -26,6 +26,7 @@ const space = s => s.replace(/\s*([=<>≤≥+−±×÷])\s*/g, (_, c, i) => {
 }).replace(/ {2,}/g, ' ').trim();
 const finish = s => space(neat(s + ' '));
 const rows = () => [...page.children];
+const blank = li => !li.strokes.length && !li.querySelector('input').value;
 const inputs = () => rows().map(li => li.querySelector('input'));
 
 function addRow(text = '', after = null, strokes = []) {
@@ -35,8 +36,14 @@ function addRow(text = '', after = null, strokes = []) {
   box.value = text;
   after ? after.after(li) : page.append(li);
   li.strokes = strokes;
-  inkPad(li);
+  inkPad(li); onScreen.observe(li);
   return box;
+}
+
+// With the pen, the lines run to the bottom of the screen, so wherever you write there is a line to catch it
+function fill() {
+  if (tool === 'keyboard') return;
+  while (!page.lastElementChild || !blank(page.lastElementChild) || page.getBoundingClientRect().bottom + scrollY + 128 < innerHeight - 40) addRow();
 }
 
 // ---------- undo and redo ----------
@@ -66,6 +73,7 @@ function travel(from, to, word) {
     if (redraw) draw(li);
     if (li.pending) readInk(li); // undone before it had been read
   });
+  fill();
   edited(); buttons(); toast(word);
 }
 const undo = () => travel(() => past, s => future.push(s), 'Undo');
@@ -121,7 +129,7 @@ const wide = p => p[2] == null ? 2.6 : 1.1 + 3.4 * p[2];
 // Read from the colour buttons, because a canvas cannot work out light-dark() colours for itself
 const inkOf = n => getComputedStyle(document.querySelector(`[data-ink="${n}"]`)).color;
 function trace(g, s, from = 1) {
-  g.strokeStyle = g.fillStyle = inkOf(s[0][3] || 0);
+  if (from === 1) g.strokeStyle = g.fillStyle = inkOf(s[0][3] || 0); // the rest of a live stroke keeps it
   if (s.length === 1) { g.beginPath(); g.arc(s[0][0], s[0][1], wide(s[0]) / 2, 0, 7); g.fill(); return; }
   const mid = i => i < 1 ? s[0] : [(s[i - 1][0] + s[i][0]) / 2, (s[i - 1][1] + s[i][1]) / 2];
   for (let i = from; i < s.length; i++) {
@@ -130,12 +138,17 @@ function trace(g, s, from = 1) {
     g.stroke();
   }
 }
+// Lines well off the screen give their canvas back, because an iPad only has room for so many
+const onScreen = new IntersectionObserver(all => { for (const e of all) if (e.target.far !== !e.isIntersecting) { e.target.far = !e.isIntersecting; draw(e.target); } }, { rootMargin: '800px 0px' });
 function draw(li) {
   const c = li.querySelector('canvas'), r = c.getBoundingClientRect(), k = devicePixelRatio || 1;
   if (!r.width) return;
+  if (li.far ?? r.top > innerHeight + 800) { c.width = c.height = 0; return; }
   c.width = r.width * k; c.height = r.height * k;
+  // Written on a wider page (the iPad has been turned, or the list is open)? Shrink the line to fit
+  li.fit = Math.min(1, r.width / Math.max(1, ...li.strokes.flat().map(p => p[0] + 4)));
   const g = context(li);
-  g.scale(k, k);
+  g.scale(k * li.fit, k * li.fit);
   for (const s of li.strokes) {
     trace(g, s);
     if (s.length > 1) { g.beginPath(); g.moveTo((s.at(-2)[0] + s.at(-1)[0]) / 2, (s.at(-2)[1] + s.at(-1)[1]) / 2); g.lineTo(s.at(-1)[0], s.at(-1)[1]); g.stroke(); }
@@ -154,7 +167,7 @@ function readInk(li) {
   const got = reading(li);
   li.symbols = got.symbols; li.sure = got.sure; li.pending = false;
   li.querySelector('input').value = li.was = got.text;
-  if (li.strokes.length && li === page.lastElementChild) addRow();
+  fill();
   now = snap(); // reading belongs to the stroke, so it is not a step of its own
   edited(li);
 }
@@ -181,7 +194,7 @@ function rub(li, [x, y]) {
 function inkPad(li) {
   const c = li.querySelector('canvas');
   const at = e => {
-    const r = c.getBoundingClientRect(), p = [Math.round((e.clientX - r.left) * 10) / 10, Math.round((e.clientY - r.top) * 10) / 10];
+    const r = c.getBoundingClientRect(), f = 10 / (li.fit || 1), p = [Math.round((e.clientX - r.left) * f) / 10, Math.round((e.clientY - r.top) * f) / 10];
     if (e.pointerType === 'pen') p.push(Math.round((e.pressure || 0.3) * 100) / 100);
     return p;
   };
@@ -196,6 +209,7 @@ function inkPad(li) {
     if (document.activeElement.matches('input')) document.activeElement.blur();
     if (typed) commit();
     clearTimeout(li.wait);
+    page.classList.remove('empty');
     live = { li, id: e.pointerId, type: e.pointerType, before: li.strokes, stroke: null };
     try { c.setPointerCapture(e.pointerId); } catch {}
     if (tool === 'eraser' && !li.done) return rub(li, at(e));
@@ -263,9 +277,12 @@ function ask(n) {
   if (n >= COPY.length) { lesson.close(); return toast('Learnt your writing'); }
   $('copy').textContent = `Write ${COPY[n]}`;
   $('count').textContent = `${n + 1} of ${COPY.length}. Pause when you have finished it.`;
+  $('progress').value = n;
 }
 const wipe = () => { clearTimeout(pad.wait); live = null; pad.strokes = []; draw(pad); };
-$('teach').onclick = () => { $('menu').hidePopover(); lesson.showModal(); wipe(); ask(0); };
+const startLesson = () => { lesson.showModal(); wipe(); ask(0); };
+$('teach').onclick = () => { $('menu').hidePopover(); startLesson(); };
+$('welcome').onclose = () => { store('-welcome', true); if ($('welcome').returnValue === 'teach') startLesson(); };
 $('again').onclick = wipe;
 $('stop').onclick = () => lesson.close();
 lesson.onclose = wipe;
@@ -276,7 +293,7 @@ function setTool(t) {
   document.body.classList.toggle('pen-mode', t !== 'keyboard');
   for (const b of document.querySelectorAll('[data-tool]')) b.setAttribute('aria-pressed', b.dataset.tool === t);
   store('-pen', t !== 'keyboard');
-  redraw(); refresh();
+  fill(); redraw(); refresh();
 }
 document.querySelectorAll('[data-ink]').forEach(b => b.onclick = () => {
   colour = +b.dataset.ink;
@@ -285,7 +302,10 @@ document.querySelectorAll('[data-ink]').forEach(b => b.onclick = () => {
 });
 for (const b of document.querySelectorAll('[data-tool]')) b.onclick = () => setTool(b.dataset.tool);
 const redraw = () => [...rows(), pad].forEach(draw);
-addEventListener('resize', redraw);
+addEventListener('resize', () => { fill(); redraw(); });
+// The page also changes width as the notes list slides; the ink has to follow it all the way
+let pageWidth = 0;
+new ResizeObserver(([e]) => { if (e.contentRect.width !== pageWidth) { pageWidth = e.contentRect.width; redraw(); } }).observe(page);
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { redraw(); list(); });
 
 // ---------- checking ----------
@@ -357,7 +377,7 @@ function queries(li, m) {
 // Where the writing on a line stops, so the "?" can sit just after it
 const ruler = document.createElement('canvas').getContext('2d');
 function endOf(li, box) {
-  if (li.strokes.length) return Math.max(...li.strokes.flat().map(p => p[0]));
+  if (li.strokes.length) return Math.max(...li.strokes.flat().map(p => p[0])) * (li.fit || 1);
   ruler.font = getComputedStyle(box).font;
   return ruler.measureText(box.value).width;
 }
@@ -365,6 +385,7 @@ function endOf(li, box) {
 function refresh() {
   const boxes = inputs(), lines = boxes.map(b => b.value), marks = review(lines), byPen = tool !== 'keyboard';
   keep(lines, rows().map(li => li.strokes));
+  page.classList.toggle('empty', rows().every(blank));
   boxes.forEach((box, i) => {
     let m = marks[i];
     const li = box.parentElement, ask = !checked && queries(li, m), open = ask && li.asked === lines[i];
@@ -407,6 +428,7 @@ $('check').onclick = () => {
   const first = page.querySelector('.wrong, .note');
   if (first) first.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   else if (page.querySelector('.ok')) toast('All good');
+  else if (!page.querySelector('.unread, .unsure')) toast(rows().every(blank) ? 'Write something first' : 'Write the next line, then Check');
 };
 
 // ---------- typing ----------
@@ -463,11 +485,15 @@ for (const set of KEYS) {
   }
   $('symbols').append(group);
 }
+// The line after the last one with anything on it
+const nextLine = () => Math.min(page.children.length - 1, rows().findLastIndex(li => !blank(li)) + 1);
+// Tapping the empty page below puts the cursor on the next line, as in Notes
+document.querySelector('main').addEventListener('click', e => { if (tool === 'keyboard' && e.target.matches('main, ol') && !note?.deleted) inputs()[nextLine()].focus(); });
 // Symbols go where you are typing. If you were writing by hand, they start a typed line instead
 function symbol(text) {
   let box = document.activeElement;
   if (!box.matches('li input')) {
-    box = last?.isConnected && (tool === 'keyboard' || !last.parentElement.strokes.length) ? last : inputs().at(-1);
+    box = last?.isConnected && (tool === 'keyboard' || !last.parentElement.strokes.length) ? last : inputs()[nextLine()];
     if (tool !== 'keyboard') setTool('keyboard');
     box.focus();
   }
@@ -490,13 +516,14 @@ function showPage(n) {
   const lines = n.lines.length ? n.lines : [''];
   lines.forEach((l, i) => addRow(l, null, n.ink[i] || []));
   // Always leave a fresh line to write on
-  if (page.lastElementChild.strokes.length || (tool !== 'keyboard' && lines.at(-1))) addRow();
-  n.lines = inputs().map(b => b.value); n.ink = rows().map(li => li.strokes);
+  if (page.lastElementChild.strokes.length) addRow();
+  fill();
+  [n.lines, n.ink] = trim(inputs().map(b => b.value), rows().map(li => li.strokes));
   past = []; future = []; typed = false; now = snap();
   refresh(); buttons(); scrollTo(0, 0);
 }
 
-const squared = on => { document.body.classList.toggle('squared', on); $('grid').textContent = on ? 'Plain paper' : 'Squared paper'; store('-squared', on); };
+const squared = on => { document.body.classList.toggle('squared', on); $('grid-name').textContent = on ? 'Plain paper' : 'Squared paper'; store('-squared', on); };
 $('grid').onclick = () => { $('menu').hidePopover(); squared(!document.body.classList.contains('squared')); };
 $('maker-no').onclick = () => $('maker').close('');
 
@@ -506,10 +533,13 @@ const lift = () => document.body.style.setProperty('--kb', `${Math.max(0, innerH
 view?.addEventListener('resize', lift); view?.addEventListener('scroll', lift);
 
 async function setUp() {
+  side(roomy() && recall('-side', true));
+  setTimeout(() => document.body.classList.add('ready'), 100); // nothing slides about while the app opens
   squared(recall('-squared', false));
   setTool(recall('-pen', matchMedia('(any-pointer: coarse)').matches) ? 'pen' : 'keyboard');
   buttons(); tally();
   calculator(recall('-calc-open', false));
   try { await start(); } catch (e) { console.error(e); toast('Could not open your notes'); }
+  if (!recall('-welcome', false) && notes.every(isEmpty)) $('welcome').showModal();
   if (location.protocol === 'https:') navigator.serviceWorker?.register('sw.js');
 }

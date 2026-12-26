@@ -13,6 +13,6 @@ Write out your algebra. If a line does not follow from the one above, a quiet ? 
 
 Checking is plain maths (`engine.js`), with no AI. Handwriting is read on the device by a small neural network (`model.js`) and some layout rules (`ink.js`).
 
-Tests: `node engine.test.mjs` and `node calc.test.mjs`. Retraining: see `train/README.md`.
+Tests: `node engine.test.mjs`, `node calc.test.mjs` and `node scripts.test.mjs`. Retraining: see `train/README.md`.
 
 The network learnt from UJI Pen Characters v2 and Pen-Based Recognition of Handwritten Digits, both from the UCI Machine Learning Repository under CC BY 4.0.

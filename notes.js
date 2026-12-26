@@ -32,9 +32,15 @@ addEventListener('pagehide', flush);
 const isEmpty = n => !n.title && !n.lines.some(Boolean) && !n.ink.some(k => k.length);
 const nameOf = n => n.title || n.lines.find(Boolean) || 'New Note';
 
+// The empty lines at the bottom of the page are not part of the note
+function trim(lines, ink) {
+  const n = Math.max(1, lines.findLastIndex((l, i) => l || ink[i].length) + 1);
+  return [lines.slice(0, n), ink.slice(0, n)];
+}
 // Called whenever the page is redrawn; only a real change counts as an edit
-function keep(lines, ink) {
+function keep(allLines, allInk) {
   if (!note) return;
+  const [lines, ink] = trim(allLines, allInk);
   const same = lines.length === note.lines.length && lines.every((l, i) => l === note.lines[i] && ink[i] === note.ink[i]);
   if (same) return;
   note.lines = lines; note.ink = ink; note.edited = Date.now();
@@ -48,7 +54,7 @@ function openNote(n) {
   $('when').textContent = new Date(n.edited).toLocaleString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' });
   $('gone').hidden = !n.deleted; page.inert = $('title').inert = !!n.deleted;
   showPage(n);
-  if (matchMedia('(max-width: 900px)').matches) side(false);
+  if (!roomy()) side(false);
   list();
 }
 // An untouched note is not worth keeping
@@ -111,7 +117,7 @@ function list() {
     const b = el('button', '', () => openNote(n)), text = document.createElement('span');
     b.className = 'file'; b.setAttribute('aria-current', n === note);
     const name = nameOf(n);
-    text.append(el('b', name), el('small', `${stamp(n.edited)}  ${n.lines.filter(l => l && l !== name)[0] || (n.ink.some(k => k.length) ? 'Handwritten note' : 'No more text')}`));
+    text.append(el('b', name), el('small', `${stamp(n.edited)}\u2002${n.lines.filter(l => l && l !== name)[0] || (n.ink.some(k => k.length) ? 'Handwritten note' : 'No more text')}`));
     if (!folder && n.folder) text.append(el('small', n.folder));
     b.append(text);
     if (n.ink.some(k => k.length)) b.append(thumb(n));
@@ -121,18 +127,32 @@ function list() {
   box.scrollTop = top;
 }
 
-function side(open) { document.body.classList.toggle('side', open); setTimeout(redraw, 0); }
+const roomy = () => !matchMedia('(max-width: 900px)').matches;
+function side(open) { document.body.classList.toggle('side', open); if (roomy()) store('-side', open); }
 
 // ---------- folders ----------
 
-function pickFolder(title, choices, pick) {
+const FOLDER = {
+  all: '<rect x="4.5" y="3.5" width="15" height="17" rx="3"/><path d="M8.5 8.5h7M8.5 12h7M8.5 15.5h4"/>',
+  one: '<path d="M3.5 8V7A2.5 2.5 0 0 1 6 4.5h3L11.2 7H18a2.5 2.5 0 0 1 2.5 2.5V17a2.5 2.5 0 0 1-2.5 2.5H6A2.5 2.5 0 0 1 3.5 17z"/>',
+  bin: '<path d="M4.5 6.5h15M9.5 6.5v-2h5v2M6.5 6.5l.8 11.3a2 2 0 0 0 2 1.9h5.4a2 2 0 0 0 2-1.9l.8-11.3"/>',
+  add: '<path d="M12 5v14M5 12h14"/>', none: '<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>',
+};
+// Opens beside whatever was tapped. Each choice is [name, value, chosen, how many, icon]
+function pickFolder(title, choices, pick, from) {
+  const box = $('picker'), at = from.getBoundingClientRect();
   $('pick-title').textContent = title;
-  $('choices').replaceChildren(...choices.map(([name, value, on]) => {
-    const b = el('button', name, () => { $('picker').close(); pick(value); });
+  $('choices').replaceChildren(...choices.map(([name, value, on, count, icon = 'one']) => {
+    const b = el('button', '', () => { box.hidePopover(); pick(value); });
+    b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${FOLDER[icon]}</svg>`;
+    b.append(el('span', name));
+    if (count !== undefined) b.append(el('small', count));
     b.className = 'item'; b.setAttribute('aria-current', !!on);
     return b;
   }));
-  $('picker').showModal();
+  box.showPopover();
+  box.style.left = `${Math.max(12, Math.min(at.left, innerWidth - box.offsetWidth - 14))}px`;
+  box.style.top = `${at.bottom + 8}px`;
 }
 function addFolder(then) {
   $('folder-name').value = ''; $('maker').returnValue = ''; $('maker').showModal();
@@ -147,8 +167,8 @@ const go = f => { folder = f; $('find').value = ''; list(); };
 $('where-button').onclick = () => {
   const count = f => notes.filter(n => !n.deleted && n.folder === f).length;
   pickFolder('Folders', [
-    ['All Notes', null, !folder], ...folders.map(f => [`${f} (${count(f)})`, f, folder === f]), ['Recently Deleted', BIN, folder === BIN], ['New Folder…', '\u0000new'],
-    ...(folder && folder !== BIN ? [[`Remove “${folder}” (its notes stay)`, '\u0000drop']] : []),
+    ['All Notes', null, !folder, notes.filter(n => !n.deleted).length, 'all'], ...folders.map(f => [f, f, folder === f, count(f)]), ['Recently Deleted', BIN, folder === BIN, notes.filter(n => n.deleted).length, 'bin'], ['New Folder…', '\u0000new', false, undefined, 'add'],
+    ...(folder && folder !== BIN ? [[`Remove “${folder}” (its notes stay)`, '\u0000drop', false, undefined, 'none']] : []),
   ], v => {
     if (v === '\u0000new') return addFolder(go);
     if (v === '\u0000drop') {
@@ -157,12 +177,12 @@ $('where-button').onclick = () => {
       return go(null);
     }
     go(v);
-  });
+  }, $('where-button'));
 };
 $('move').onclick = () => {
   $('menu').hidePopover();
   const to = f => { note.folder = f; save(note); list(); toast(f ? `Moved to ${f}` : 'Moved to All Notes'); };
-  pickFolder('Move to', [['No folder', null, !note.folder], ...folders.map(f => [f, f, note.folder === f]), ['New Folder…', '\u0000new']], v => v === '\u0000new' ? addFolder(to) : to(v));
+  pickFolder('Move to', [['No folder', null, !note.folder, undefined, 'none'], ...folders.map(f => [f, f, note.folder === f]), ['New Folder…', '\u0000new', false, undefined, 'add']], v => v === '\u0000new' ? addFolder(to) : to(v), document.querySelector('[popovertarget="menu"]'));
 };
 $('bin').onclick = () => {
   $('menu').hidePopover();
@@ -197,7 +217,6 @@ async function start() {
     store('-moved', true);
   }
   navigator.storage?.persist?.();
-  document.body.classList.toggle('side', !matchMedia('(max-width: 900px)').matches);
   const last = notes.find(n => n.id === recall('-open', '') && !n.deleted);
   last ? openNote(last) : openNext();
 }

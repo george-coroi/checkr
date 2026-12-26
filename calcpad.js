@@ -32,8 +32,8 @@ function showCalc() {
   $('calc-swap').hidden = !s.swap; $('calc-swap').textContent = s.swap;
   document.querySelector('.k-mr').classList.toggle('on', s.memory);
   box.innerHTML = math(s.input);
-  if (s.error) $('calc-out').textContent = s.error; else $('calc-out').innerHTML = math(s.output);
-  $('calc-out').classList.toggle('error', !!s.error);
+  if (s.error) $('calc-out').textContent = s.error; else $('calc-out').innerHTML = math(s.output || (s.empty ? '<mn>0</mn>' : ''));
+  $('calc-out').classList.toggle('error', !!s.error); $('calc-out').classList.toggle('nothing', s.empty);
   const cur = box.querySelector('.cur');
   if (cur) { const c = cur.getBoundingClientRect(), r = box.getBoundingClientRect(); if (c.right > r.right - 8) box.scrollLeft += c.right - r.right + 24; else if (c.left < r.left + 8) box.scrollLeft -= r.left - c.left + 24; }
   store('-calc', calc.save());

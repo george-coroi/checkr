@@ -7,7 +7,9 @@
 <meta name="description" content="Write your algebra and get a quiet question mark next to the line that went wrong.">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="checkr">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1c1c1e" media="(prefers-color-scheme: dark)">
 <link rel="icon" href="icon.png">
 <link rel="apple-touch-icon" href="icon.png">
 <link rel="manifest" href="manifest.json">
@@ -53,12 +55,13 @@
   <div id="keys"></div>
 </section>
 
-<div id="menu" class="glass" popover>
-  <button class="item" id="move">Move to a folder</button>
-  <button class="item" id="grid">Squared paper</button>
-  <button class="item" id="teach">Teach it my writing</button>
-  <button class="item" id="help">How to use checkr</button>
-  <button class="item danger" id="bin">Delete note</button>
+<div id="menu" class="glass pop" popover>
+  <button class="item" id="move"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 8V7A2.5 2.5 0 0 1 6 4.5h3L11.2 7H18a2.5 2.5 0 0 1 2.5 2.5V17a2.5 2.5 0 0 1-2.5 2.5H6A2.5 2.5 0 0 1 3.5 17z"/></svg><span>Move to a folder</span></button>
+  <button class="item" id="grid"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M4 9.3h16M4 14.7h16M9.3 4v16M14.7 4v16"/></svg><span id="grid-name">Squared paper</span></button>
+  <button class="item" id="teach"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1.2-4.6L16.6 4a1.9 1.9 0 0 1 2.7 0l.7.7a1.9 1.9 0 0 1 0 2.7L8.6 18.8zM14.5 6.1l3.4 3.4"/></svg><span>Teach it my writing</span></button>
+  <button class="item" id="help"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M9.7 9.6a2.4 2.4 0 1 1 3.5 2.2c-.8.4-1.2.9-1.2 1.7M12 16.4v.01"/></svg><span>How to use checkr</span></button>
+  <hr>
+  <button class="item danger" id="bin"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 6.5h15M9.5 6.5v-2h5v2M6.5 6.5l.8 11.3a2 2 0 0 0 2 1.9h5.4a2 2 0 0 0 2-1.9l.8-11.3"/></svg><span>Delete note</span></button>
 </div>
 
 <main>
@@ -78,31 +81,45 @@
   </div>
 </div>
 
-<dialog id="picker" class="glass" aria-labelledby="pick-title"><h2 id="pick-title"></h2><div id="choices"></div><form method="dialog" class="row"><button class="quiet">Cancel</button></form></dialog>
+<div id="picker" class="glass pop" popover aria-labelledby="pick-title"><h2 id="pick-title"></h2><div id="choices"></div></div>
 <dialog id="maker" class="glass" aria-labelledby="maker-title"><form method="dialog"><h2 id="maker-title">New Folder</h2><input id="folder-name" placeholder="Name, like Quadratics" aria-label="Folder name" maxlength="60" autocomplete="off"><div class="row"><button class="quiet" type="button" id="maker-no">Cancel</button><button class="main" value="ok">Create</button></div></form></dialog>
 <dialog id="sure" class="glass" aria-labelledby="sure-title"><h2 id="sure-title">Delete this note for good?</h2><p>You cannot get it back.</p><form method="dialog" class="row"><button class="quiet">Cancel</button><button class="quiet danger" value="ok">Delete</button></form></dialog>
 
 <dialog id="lesson" class="glass" aria-labelledby="copy">
   <h2 id="copy"></h2>
   <p id="count"></p>
+  <progress id="progress" max="33" value="0" aria-label="How far through"></progress>
   <div id="pad"><div class="ink"><canvas></canvas></div></div>
-  <div class="row"><button class="quiet" id="again">Clear</button><button class="quiet" id="stop">Finish</button></div>
+  <div class="row"><button class="quiet" id="again">Clear</button><button class="quiet" id="stop">Stop here</button></div>
 </dialog>
 
-<dialog id="guide" class="glass" aria-labelledby="guide-title">
-  <h2 id="guide-title">How to use checkr</h2>
-  <p>Just write. If a line does not follow from the one above, a small ? appears next to it once you move on or pause. Carry on, or tap it for a nudge.</p>
-  <p>When your writing is hard to read, checkr stays quiet instead of guessing. So press Check at the end: it looks at every line, and a tick means your answer follows from your first line.</p>
+<dialog id="welcome" class="glass sheet" aria-labelledby="welcome-title">
+  <svg class="logo" viewBox="0 0 24 24" aria-hidden="true"><rect x="1" y="1" width="22" height="22" rx="6.5"/><path d="M6.5 12.8l3.7 3.9 7.3-9"/></svg>
+  <h2 id="welcome-title" tabindex="-1" autofocus>Welcome to checkr</h2>
+  <ul>
+    <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1.2-4.6L16.6 4a1.9 1.9 0 0 1 2.7 0l.7.7a1.9 1.9 0 0 1 0 2.7L8.6 18.8zM14.5 6.1l3.4 3.4"/></svg><div><b>Write your working</b><p>One step on each line, just like on paper.</p></div></li>
+    <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 8.8a4 4 0 1 1 6 3.5c-1.4.8-2 1.5-2 2.9M12 19.2v.01"/></svg><div><b>Look out for a small ?</b><p>It appears beside a line that does not follow from the one above. Tap it for a nudge, never the answer.</p></div></li>
+    <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13l5 6L20 5"/></svg><div><b>Check at the end</b><p>A tick means your answer follows from your first line.</p></div></li>
+  </ul>
+  <form method="dialog" class="stack"><button class="main" value="start">Start writing</button><button class="quiet" value="teach">Teach it my writing first</button></form>
+  <p class="fine">Teaching takes a few minutes and helps it read you properly. It is always in the ⋯ menu.</p>
+</dialog>
+
+<dialog id="guide" class="glass sheet" aria-labelledby="guide-title">
+  <h2 id="guide-title" tabindex="-1" autofocus>How to use checkr</h2>
+  <h3>The small ?</h3>
+  <p>It appears beside a line that does not follow from the one above, once you move on or pause. Tap it for a nudge, or carry on. If your writing is hard to read, checkr stays quiet instead of guessing.</p>
+  <h3>Check</h3>
+  <p>Press it at the end. It looks at every line and shows what it read. If it misread you, tap the text and correct it, and it learns your writing.</p>
   <h3>Writing</h3>
-  <p>Write one step on each line. When you press Check, what it read appears underneath. If that is wrong, tap the text and correct it, and the app learns your writing. It starts out knowing x and y. Other letters switch on once you type them.</p>
-  <p>Draw fractions with a flat line. Leave a line empty to start a new question.</p>
+  <p>One step on each line. Draw fractions with a flat line. Leave a line empty to start a new question. It starts out knowing x and y; other letters switch on once you type them.</p>
   <h3>Gestures</h3>
   <p>Tap with two fingers to undo and three to redo. Once you have used an Apple Pencil, your fingers only scroll.</p>
-  <h3>The two circles</h3>
-  <p>In the bottom left corner. One opens maths symbols for typing. The other opens clicker, a scientific calculator. Drag it by its name to move it. The arrows move out of a power or a fraction. The button beside an answer switches it between exact and decimal, and Deg switches to radians.</p>
+  <h3>Calculator and symbols</h3>
+  <p>They are the two circles in the corner. Drag clicker by its name to move it. Its arrows step out of a power or a fraction, and the button beside an answer switches between exact and decimal.</p>
   <h3>Typing</h3>
-  <p>One step per line, then Enter. x^2 becomes x², sqrt becomes √, * becomes ×, &lt;= becomes ≤ and pi becomes π. Write two answers as “x = 2 or x = 3”. Angles are in degrees.</p>
-  <form method="dialog" class="row"><button class="quiet">Done</button></form>
+  <p>Press Enter after each step. x^2 becomes x², sqrt becomes √ and &lt;= becomes ≤. Write two answers as “x = 2 or x = 3”. Angles are in degrees.</p>
+  <form method="dialog" class="row stuck"><button class="main">Done</button></form>
 </dialog>
 
 <div id="toast" class="glass" role="status"></div>
