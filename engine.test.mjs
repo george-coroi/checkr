@@ -113,5 +113,10 @@ for (const s of ['(((', '^', 'or', '=', '= =', 'x^x=2', '1/0', '√-1', '9^9^9^9
   const at = Date.now(); mark([s, s]); mark(['2x=4', s]); mark(['x+1', s]);
   if (Date.now() - at > 1000) { bad++; console.log('SLOW', s.slice(0, 20), Date.now() - at); }
 }
+// a wrong line must not freeze the page while it looks for a hint (these took 2 to 10 seconds)
+for (const q of [['1=0.02x', 'x^2-y^2-x^3=0'], ['(1+x)(1-x)=1', 'x^3=y^3=1'], ['x=11^2', 'y^2=3((x-1)1×7^1)'], ['xy+x+y=71', 'x3+122=6x^2+35']]) {
+  const at = Date.now(), m = mark(q);
+  if (Date.now() - at > 400 || m[1].is !== 'wrong') { bad++; console.log('SLOW OR MISSED', q, Date.now() - at, m[1]); }
+}
 console.log(bad ? `${bad} FAILED` : 'all passed');
 process.exit(bad ? 1 : 0);

@@ -207,6 +207,7 @@ function polyRoots(p) {
 
 // Places where a relation can switch between true and false, as v changes
 function switches({ l, r }, v, env) {
+  inTime();
   const diff = ['-', l, r];
   if (!varsOf(diff).has(v)) return [];
   const q = fraction(diff, v, env);
@@ -311,6 +312,21 @@ function roundedFrom(a, b) {
 
 // ---------- working out the fix ----------
 
+// The fix only decides which hint to give, so it gets a moment and no more: without a limit, an odd line
+// could hold up the page for seconds. Each answer is kept, because the page is checked again after every stroke.
+const MOMENT = 50, fixes = new Map();
+let until = Infinity;
+function inTime() { if (performance.now() > until) throw inTime; }
+function briefly(key, search) {
+  if (fixes.has(key)) return fixes.get(key);
+  let fix = null;
+  until = performance.now() + MOMENT;
+  try { fix = search(); } catch (e) { if (e !== inTime) throw e; } finally { until = Infinity; }
+  if (fixes.size > 500) fixes.clear();
+  fixes.set(key, fix);
+  return fix;
+}
+
 const pretty = k => Number.isInteger(k) ? String(k) : null;
 function asFraction(k) {
   for (let d = 2; d <= 20; d++) if (near(k * d, Math.round(k * d))) return `${Math.round(k * d)}/${d}`;
@@ -320,7 +336,7 @@ const tryParse = s => { try { return parse(s); } catch { return null; } };
 
 // Smallest single change to `text` that makes `ok` true. `targets` gives [relation or expr, env, goal] to solve for a number.
 function repair(text, ok, solveFor) {
-  const good = s => { const p = tryParse(s); return p && ok(p) ? s : null; };
+  const good = s => { inTime(); const p = tryParse(s); return p && ok(p) ? s : null; };
   const swap = (i, n, c) => text.slice(0, i) + c + text.slice(i + n);
   const spots = [...text.matchAll(/[<>≤≥]/g)];
   if (spots.length) {
@@ -475,7 +491,7 @@ function mark(lines) {
 
     // Something like 3/4 + 1/6 = 11/12 is right or wrong by itself
     if (line.alts && !line.vars.size && !holds(line, {})) {
-      const f = repair(text, p => p.alts && !p.vars.size && holds(p, {}), lineHoles(line));
+      const f = briefly(text, () => repair(text, p => p.alts && !p.vars.size && holds(p, {}), lineHoles(line)));
       return out.push({ is: 'wrong', kind: 'sum', fix: /[-+*×÷/]/.test(text) ? f?.text : undefined });
     }
     const first = !prev;
@@ -505,7 +521,7 @@ function mark(lines) {
       prev = line; wrongAt = 0;
       return out.push({ is: 'note', kind: 'extra' });
     }
-    const fix = findFix(base, line, tail ? text.slice(1) : text);
+    const fix = briefly(`${base.text}|${line.text}|${text}`, () => findFix(base, line, tail ? text.slice(1) : text));
     out.push({ is: 'wrong', kind: kindOf(base, fix, line), fix: fix && (tail ? '=' : '') + fix.text });
     prev = line; wrongAt = i + 1;
   });

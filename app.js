@@ -539,7 +539,7 @@ async function setUp() {
   setTool(recall('-pen', matchMedia('(any-pointer: coarse)').matches) ? 'pen' : 'keyboard');
   buttons(); tally();
   calculator(recall('-calc-open', false));
-  try { await start(); } catch (e) { console.error(e); toast('Could not open your notes'); }
+  try { await start(); } catch (e) { console.error(e); if (!note) newNote(); toast('Could not open your notes. Close checkr and try again'); }
   if (!recall('-welcome', false) && notes.every(isEmpty)) $('welcome').showModal();
   if (location.protocol === 'https:') navigator.serviceWorker?.register('sw.js');
 }
