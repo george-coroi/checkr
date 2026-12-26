@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>checkr</title>
+<meta name="description" content="Write your algebra, press Check, and find the line that went wrong.">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="checkr">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="icon" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="manifest" href="manifest.json">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="bar">
+  <h1 class="glass">checkr</h1>
+  <div class="tools glass" role="group" aria-label="Tools">
+    <button class="icon" data-tool="pen" aria-label="Pen"><svg viewBox="0 0 24 24"><path d="M4 20l1.2-4.6L16.6 4a1.9 1.9 0 0 1 2.7 0l.7.7a1.9 1.9 0 0 1 0 2.7L8.6 18.8zM14.5 6.1l3.4 3.4"/></svg></button>
+    <button class="icon" data-tool="eraser" aria-label="Eraser"><svg viewBox="0 0 24 24"><path d="M9 20l-5-5a1.8 1.8 0 0 1 0-2.6l8.4-8.4a1.8 1.8 0 0 1 2.6 0l5 5a1.8 1.8 0 0 1 0 2.6L11.6 20zM8 8.4l7.6 7.6M9 20h11"/></svg></button>
+    <button class="icon" data-tool="keyboard" aria-label="Keyboard"><svg viewBox="0 0 24 24"><rect x="2.5" y="5.5" width="19" height="13" rx="3"/><path d="M6.5 9.5v.01M10.2 9.5v.01M13.8 9.5v.01M17.5 9.5v.01M6.5 12.5v.01M17.5 12.5v.01M10.2 12.5v.01M13.8 12.5v.01M8.5 15.5h7"/></svg></button>
+  </div>
+  <div class="glass">
+    <button class="icon" id="undo" aria-label="Undo"><svg viewBox="0 0 24 24"><path d="M8.5 4.5L4 9l4.5 4.5M4 9h10a5.5 5.5 0 0 1 0 11h-3"/></svg></button>
+    <button class="icon" id="redo" aria-label="Redo"><svg viewBox="0 0 24 24"><path d="M15.5 4.5L20 9l-4.5 4.5M20 9H10a5.5 5.5 0 0 0 0 11h3"/></svg></button>
+    <button class="icon" popovertarget="menu" aria-label="More"><svg viewBox="0 0 24 24" style="stroke-width:3.4"><path d="M6 12v.01M12 12v.01M18 12v.01"/></svg></button>
+  </div>
+</header>
+
+<div id="menu" class="glass" popover>
+  <button class="item" id="fresh">New page</button>
+  <button class="item" id="teach">Teach it my writing</button>
+  <button class="item" id="help">How to use checkr</button>
+</div>
+
+<main><ol id="lines"></ol></main>
+
+<div class="dock glass">
+  <div class="keys" role="group" aria-label="Maths symbols"></div>
+  <div><button class="main" id="check">Check</button><p id="watch" role="status"></p></div>
+</div>
+
+<dialog id="lesson" class="glass" aria-labelledby="copy">
+  <h2 id="copy"></h2>
+  <p id="count"></p>
+  <div id="pad"><div class="ink"><canvas></canvas></div></div>
+  <div class="row"><button class="quiet" id="again">Clear</button><button class="quiet" id="stop">Finish</button></div>
+</dialog>
+
+<dialog id="guide" class="glass" aria-labelledby="guide-title">
+  <h2 id="guide-title">How to use checkr</h2>
+  <p>Work through your questions without stopping, then press Check. A tick means your answer follows from your first line. Otherwise it points to the first line to look at again, and you can ask for a hint.</p>
+  <h3>Writing</h3>
+  <p>Write one step in each space and pause. What was read appears underneath. If it is wrong, tap that text and correct it, and the app learns your writing. It starts out knowing x and y. Other letters switch on once you type them.</p>
+  <p>Draw fractions with a flat line. Leave a space empty to start a new question.</p>
+  <h3>Gestures</h3>
+  <p>Tap with two fingers to undo and three to redo. Once you have used an Apple Pencil, your fingers only scroll.</p>
+  <h3>Typing</h3>
+  <p>One step per line, then Enter. x^2 becomes x², sqrt becomes √, * becomes ×, &lt;= becomes ≤ and pi becomes π. Write two answers as “x = 2 or x = 3”. Angles are in degrees.</p>
+  <form method="dialog" class="row"><button class="quiet">Done</button></form>
+</dialog>
+
+<div id="toast" class="glass" role="status"></div>
+<script src="engine.js"></script>
+<script src="model.js"></script>
+<script src="ink.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
