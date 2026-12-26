@@ -42,7 +42,7 @@ function showCalc() {
   $('calc-in').innerHTML = s.menu ? '' : `${s.label ? `<span class="ask"></span>` : ''}${math(s.input)}${s.hint ? `<span class="ask">${s.hint}</span>` : ''}`;
   if (s.label && !s.menu) $('calc-in').firstElementChild.textContent = s.label;
   out.replaceChildren();
-  out.className = s.menu || s.table || s.lines ? 'long' : '';
+  out.className = s.menu?.items.length > 3 ? 'long two' : s.menu || s.table || s.lines ? 'long' : '';
   if (s.menu) {
     out.append(el('strong', s.menu.title));
     s.menu.items.forEach(([name, on], i) => { const b = el('button', `${i + 1}  ${name}`, () => { calc.choose(i); showCalc(); }); if (on) b.setAttribute('aria-current', 'true'); out.append(b); });
@@ -56,13 +56,27 @@ function showCalc() {
   store('-calc', calc.save());
 }
 
-const roomy = () => !matchMedia('(max-width: 1250px)').matches;
 function calculator(open) {
   document.body.classList.toggle('calc', open);
-  $('calc-toggle').setAttribute('aria-pressed', open);
-  if (open && !roomy()) side(false); // not enough room for both
+  $('calc-toggle').setAttribute('aria-expanded', open);
   store('-calc-open', open);
-  showCalc(); setTimeout(redraw, 0);
+  if (open) { showCalc(); place(); }
 }
 $('calc-toggle').onclick = () => calculator(!document.body.classList.contains('calc'));
 $('calc-close').onclick = () => calculator(false);
+
+// It floats, so it can be dragged off whatever it is covering, and stays where it was left
+let spot = recall('-calc-spot', null);
+function place() {
+  if (!spot) return;
+  const c = $('calc'), fit = (v, size, room) => Math.max(8, Math.min(v, room - size - 8));
+  c.style.left = `${fit(spot[0], c.offsetWidth, innerWidth)}px`; c.style.top = `${fit(spot[1], c.offsetHeight, innerHeight)}px`; c.style.right = 'auto';
+}
+addEventListener('resize', place);
+$('plate').onpointerdown = e => {
+  if (e.target.closest('button')) return;
+  const r = $('calc').getBoundingClientRect(), dx = e.clientX - r.left, dy = e.clientY - r.top;
+  $('plate').setPointerCapture(e.pointerId);
+  $('plate').onpointermove = m => { spot = [m.clientX - dx, m.clientY - dy]; place(); };
+  $('plate').onpointerup = $('plate').onpointercancel = () => { $('plate').onpointermove = null; if (spot) store('-calc-spot', spot); };
+};

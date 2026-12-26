@@ -81,7 +81,7 @@ addEventListener('keydown', e => {
 let tap = null, penAt = -1e9;
 addEventListener('touchstart', e => {
   const fingers = [...e.touches].filter(t => t.touchType !== 'stylus');
-  if (e.target.closest?.('aside, #calc, .dock, .bar')) { tap = null; return; } // quick presses on buttons are not a gesture
+  if (e.target.closest?.('aside, #calc, #symbols, .fabs, .dock, .bar')) { tap = null; return; } // quick presses on buttons are not a gesture
   if (fingers.length < e.touches.length || e.timeStamp - penAt < 400) { tap = null; penAt = e.timeStamp; return; } // a palm, not a tap
   if (e.touches.length === 1) tap = { at: e.timeStamp, most: 1, from: {} };
   if (!tap) return;
@@ -405,22 +405,38 @@ page.addEventListener('paste', e => {
   box.focus(); commit(); edited();
 });
 const KEYS = [
-  [['x²', '²', 'Squared'], ['x³', '³', 'Cubed'], ['xⁿ', '^', 'Power'], ['√', '√', 'Square root'], ['a⁄b', '/', 'Fraction']],
-  [['(', '(', 'Open bracket'], [')', ')', 'Close bracket']],
-  [['×', '×', 'Times'], ['÷', '÷', 'Divide'], ['±', '±', 'Plus or minus']],
+  [['x²', '²', 'Squared'], ['x³', '³', 'Cubed'], ['xⁿ', '^', 'Power'], ['√', '√', 'Square root']],
+  [['a⁄b', '/', 'Fraction'], ['(', '(', 'Open bracket'], [')', ')', 'Close bracket'], ['π', 'π', 'Pi']],
+  [['×', '×', 'Times'], ['÷', '÷', 'Divide'], ['±', '±', 'Plus or minus'], ['or', ' or ', 'Or']],
   [['<', '<', 'Less than'], ['>', '>', 'More than'], ['≤', '≤', 'Less than or equal to'], ['≥', '≥', 'More than or equal to']],
-  [['π', 'π', 'Pi'], ['or', ' or ', 'Or']],
 ];
 for (const set of KEYS) {
   const group = document.createElement('span');
   for (const [label, text, name] of set) {
-    const b = el('button', label, () => { (last?.isConnected ? last : inputs().at(-1)).focus(); document.execCommand('insertText', false, text); });
+    const b = el('button', label, () => symbol(text));
     b.setAttribute('aria-label', name);
     b.onpointerdown = e => e.preventDefault(); // keep the cursor (and the on-screen keyboard) where it is
     group.append(b);
   }
-  document.querySelector('.keys').append(group);
+  $('symbols').append(group);
 }
+// Symbols go where you are typing. If you were writing by hand, they start a typed line instead
+function symbol(text) {
+  let box = document.activeElement;
+  if (!box.matches('li input')) {
+    box = last?.isConnected && (tool === 'keyboard' || !last.parentElement.strokes.length) ? last : inputs().at(-1);
+    if (tool !== 'keyboard') setTool('keyboard');
+    box.focus();
+  }
+  document.execCommand('insertText', false, text);
+}
+function showSymbols(open) {
+  document.body.classList.toggle('symbols', open);
+  $('symbols-toggle').setAttribute('aria-expanded', open);
+}
+$('symbols-toggle').onpointerdown = e => e.preventDefault(); // keeps the cursor in the line
+$('symbols-toggle').onclick = () => showSymbols(!document.body.classList.contains('symbols'));
+addEventListener('pointerdown', e => { if (e.target.matches?.('canvas')) showSymbols(false); }, true); // writing puts them away
 
 // ---------- start ----------
 
@@ -450,7 +466,7 @@ async function setUp() {
   squared(recall('-squared', false));
   setTool(recall('-pen', matchMedia('(any-pointer: coarse)').matches) ? 'pen' : 'keyboard');
   buttons(); tally();
-  calculator(recall('-calc-open', false) && !matchMedia('(max-width: 900px)').matches);
+  calculator(recall('-calc-open', false));
   try { await start(); } catch (e) { console.error(e); toast('Could not open your notes'); }
   if (location.protocol === 'https:') navigator.serviceWorker?.register('sw.js');
 }
