@@ -37,7 +37,7 @@ function features(strokes) {
     total += len;
   }
   let norm = 0;
-  for (let i = 0; i < SIZE - 2; i++) { f[i] = Math.sqrt(f[i] / (total || 1)); norm += f[i] * f[i]; }
+  for (let i = 0; i < SIZE - 2; i++) { f[i] = Math.sqrt(Math.max(0, f[i]) / (total || 1)); norm += f[i] * f[i]; }
   norm = Math.sqrt(norm) || 1;
   for (let i = 0; i < SIZE - 2; i++) f[i] /= norm;
   f[SIZE - 2] = 0.35 * b.w / size; f[SIZE - 1] = 0.35 * b.h / size;
@@ -68,7 +68,7 @@ function run(net, f) {
 
 // brain: {net, letters: 'xy', mine: [{c, h}]}, where mine holds brain learnt from your corrections.
 // Returns [[symbol, cost], ...], cheapest first; cost is -log(chance)
-function classify(strokes, brain) {
+function classify(strokes, brain, most = 5) {
   const { net, letters, mine } = brain, { scores, hidden } = run(net, features(strokes));
   const on = net.classes.map(c => !/[a-z]/.test(c) || letters.includes(c));
   const top = Math.max(...scores.filter((_, i) => on[i]));
@@ -81,7 +81,7 @@ function classify(strokes, brain) {
     for (let j = 0; j < hidden.length; j++) same += hidden[j] * m.h[j];
     cost.set(m.c, Math.min(cost.get(m.c) ?? 9, MINE * (1 - same)));
   }
-  return [...cost].sort((a, b) => a[1] - b[1]).slice(0, 5);
+  return [...cost].sort((a, b) => a[1] - b[1]).slice(0, most);
 }
 const MINE = 2;       // how far a shape may be from one of yours before the network is trusted instead
 const learn = (c, strokes, net) => ({ c, h: [...run(net, features(strokes)).hidden].map(v => +v.toFixed(3)) });
@@ -149,9 +149,81 @@ function findRoot(items) {
   return best;
 }
 
+// ---------- words: sin, cos, tan, log, ln ----------
+
+// The network knows single symbols, so a word is read letter by letter with every letter allowed.
+// It never learnt i, o, l or g, but they are close enough to 1, 0, 1 and 9 inside a word.
+const WORDS = ['sin', 'cos', 'tan', 'log', 'ln'];
+const BEND = 0.02;
+const MOST = 6;       // a word that needs more doubt than this is not one
+const BONUS = 1.5;    // a whole word is likelier than the odd signs it would otherwise be
+const LOOKS = { s: 's5', n: 'nhm', c: 'c(', t: 't+', a: 'a', o: '0', l: '1(', g: '9y' };
+const ANY = 'abcdehkmnprstuvwxyz';
+function word(group, H, read) {
+  const n = group.length, names = read;
+  const look = (c, a, b) => {
+    const part = group.slice(a, b);
+    if (c === 'l' && part.length === 1 && part[0].b.w < 0.35 * part[0].b.h) return 0.4;
+    if (c === 'i') { // a short stick, with or without its dot
+      const dots = part.filter(g => Math.max(g.b.w, g.b.h) < 0.25 * H), stick = part.filter(g => !dots.includes(g));
+      if (stick.length !== 1 || dots.length > 1 || stick[0].b.w > 0.8 * stick[0].b.h || (dots[0] && dots[0].b.cy > stick[0].b.cy)) return 9;
+      return dots.length ? 0.2 : 1;
+    }
+    if (part.every(g => Math.max(g.b.w, g.b.h) < 0.16 * H)) return 9;
+    const all = names(a, b);
+    return Math.min(...[...LOOKS[c]].map((x, i) => (all.get(x) ?? 9) + (i ? 0.6 : 0)));
+  };
+  let best = null;
+  for (const w of WORDS) {
+    // cost[j]: the cheapest way for the letters so far to use up the first j strokes
+    let cost = [{ sum: 0, worst: 0, ends: [0] }];
+    for (const c of w) {
+      const next = [];
+      for (let j = 1; j <= n; j++) for (let k = 1; k <= 3 && k <= j; k++) {
+        const from = cost[j - k];
+        if (!from) continue;
+        const x = look(c, j - k, j);
+        if (x < 6 && from.sum + x < (next[j]?.sum ?? Infinity)) next[j] = { sum: from.sum + x, worst: Math.max(from.worst, x), ends: [...from.ends, j] };
+      }
+      cost = next;
+    }
+    const got = cost[n];
+    if (!got || got.sum > MOST || (best && got.sum >= best.sum)) continue;
+    const box = w.split('').map((_, i) => boxOf(group.slice(got.ends[i], got.ends[i + 1]).map(g => g.s)));
+    // letters sit side by side, and 109 is only "log" when the o is small and the g hangs down
+    if (box.some((b, i) => i && (b.x0 - box[i - 1].x1 > 0.7 * H || b.cx <= box[i - 1].cx))) continue;
+    if (w === 'log' && !(box[1].h < 0.75 * box[0].h && box[2].y1 > box[0].y1 + 0.12 * box[0].h)) continue;
+    if (w === 'ln' && !(box[1].h < 0.75 * box[0].h && Math.abs(box[1].y1 - box[0].y1) < 0.3 * box[0].h)) continue;
+    if (w !== 'log' && w !== 'ln' && box.some(b => b.cy < box[2].y0 - 0.5 * box[2].h || b.cy > box[2].y1 + 0.5 * box[2].h)) continue; // not up in a power
+    best = { w, sum: got.sum, worst: got.worst };
+  }
+  return best;
+}
+// A word you have taught it is compared whole
+function taughtWord(group, brain, k) {
+  const mine = brain.mine.filter(m => m.c.length > 1);
+  if (!mine.length || k < 2) return null;
+  const [w, sum] = classify(group.map(g => g.s), { ...brain, mine }, 99).filter(([c]) => c.length > 1).sort((a, b) => a[1] - b[1])[0];
+  return sum < 0.8 ? { w, sum, worst: sum } : null;
+}
+// ∫ is one tall stroke from top right to bottom left that bends one way, then the other
+function isIntegral({ s, b }) {
+  if (s.length < 5 || b.h < 1.6 * b.w) return false;
+  const p = s[0][1] < s.at(-1)[1] ? s : [...s].reverse(), [x0, y0] = p[0], [x1, y1] = p.at(-1);
+  if (x0 < b.cx || x1 > b.cx || y0 > b.y0 + 0.4 * b.h || y1 < b.y1 - 0.4 * b.h) return false;
+  const off = part => { // how far the ink strays from the straight line between its ends
+    const q = p.filter(([, y]) => part ? y > b.cy : y <= b.cy).map(([x, y]) => x - (x0 + (x1 - x0) * (y - y0) / (y1 - y0 || 1)));
+    return q.reduce((a, c) => a + c, 0) / (q.length || 1);
+  };
+  return off(0) < -BEND * b.h && off(1) > BEND * b.h;
+}
+
 // Splits loose strokes into symbols: tries every way of joining neighbours and keeps the closest match overall
+const b_h = g => g.b.h;
 function symbols(items, brain, H) {
-  const it = [...items].sort((a, b) => a.b.cx - b.b.cx), n = it.length;
+  const it = [...items].sort((a, b) => a.b.cx - b.b.cx), n = it.length, any = { ...brain, letters: ANY };
+  const memo = {}, letters = (a, b) => memo[a * 99 + b] ??= new Map(classify(it.slice(a, b).map(g => g.s), any, 12));
+  const tallest = g => n < 3 || b_h(g) > 1.2 * Math.max(...it.filter(o => o !== g && !isIntegral(o)).map(b_h).sort((a, b) => a - b).slice(0, Math.ceil(n * 0.7)), 0);
   const best = [{ cost: 0, list: [] }];
   // cut[i]: the cost of the pairs that a split before stroke i would separate
   const cut = Array(n + 1).fill(0);
@@ -168,8 +240,16 @@ function symbols(items, brain, H) {
       const dot = Math.max(b.w, b.h) < 0.16 * H;
       const flat = k === 1 && b.w > 2.5 * b.h;
       const names = dot ? [['.', 0.02]] : flat ? [['-', 0.02]] : classify(strokes, brain);
+      if (!brain.simple && k === 1 && tallest(group[0]) && isIntegral(group[0])) names.unshift(['∫', Math.min(0.1, names[0][1])]); // and if there is no dx, the next choice stands
       const cost = best[i - k].cost + names[0][1] + SPLIT + cut[i - k];
       if (cost < best[i].cost) best[i] = { cost, list: [...best[i - k].list, { names, b, strokes }] };
+    }
+    for (let k = 2; k <= 6 && k <= i && !brain.simple; k++) {
+      const group = it.slice(i - k, i), own = taughtWord(group, brain, k);
+      const seen = word(group, H, (a, b) => letters(i - k + a, i - k + b)), got = own && !(seen?.sum < own.sum) ? own : seen;
+      if (!got) continue;
+      const strokes = group.map(g => g.s), cost = best[i - k].cost + got.sum - BONUS + SPLIT + cut[i - k];
+      if (cost < best[i].cost) best[i] = { cost, list: [...best[i - k].list, { names: [[got.w, got.worst]], b: boxOf(strokes), strokes }] };
     }
   }
   return pair(best[n].list);
@@ -199,14 +279,23 @@ function pair(list) {
   return out;
 }
 
+// dy/dx and d/dx, written as fractions
+function derivative(bar, brain, H) {
+  if (bar.above.length > 5 || bar.below.length > 6 || bar.below.length < 2) return null;
+  const only = { ...brain, letters: 'dxy' }, read = side => symbols(side, only, H).map(s => s.names[0][1] < 1.5 ? s.names[0][0] : '?').join('');
+  const top = read(bar.above);
+  return (top === 'd' || top === 'dy') && read(bar.below) === 'dx' ? top + '/dx' : null;
+}
+
 // Reads strokes into a list of tokens {names, strokes} or plain strings
 function layout(items, brain, H) {
   if (!items.length) return [];
   const bar = findBar(items), root = findRoot(items);
   let part = null;
   if (bar && !(root && root.inside.includes(bar.bar))) {
+    const rate = derivative(bar, brain, H);
     part = { b: bar.bar.b, used: [bar.bar, ...bar.above, ...bar.below],
-      out: ['((', ...layout(bar.above, brain, H), ')/(', ...layout(bar.below, brain, H), '))'] };
+      out: rate ? [rate] : ['((', ...layout(bar.above, brain, H), ')/(', ...layout(bar.below, brain, H), '))'] };
   } else if (root) {
     part = { b: root.root.b, used: [root.root, ...root.inside], out: ['√(', ...layout(root.inside, brain, H), ')'] };
   }
@@ -250,7 +339,7 @@ function powers(row, H) {
     if (raised && !open) { out.push('^('); open = true; }
     if (!raised && open) { out.push(')'); open = false; }
     if (s.block) out.push(...s.block); else out.push(s);
-    if (!raised) base = isOp(s) || COMPARE.includes(name(s) || ' ') ? null : s;
+    if (!raised) base = name(s) === '∫' || isOp(s) || COMPARE.includes(name(s) || ' ') ? null : s;
   });
   if (open) out.push(')');
   return out;
@@ -273,8 +362,16 @@ const TRUST = 2;
 const SURE = 1;       // every symbol must cost less than this before the live check speaks up about a line
 function read(strokes, brain, valid, fits) {
   strokes = strokes.filter(s => s.length);
+  const tall = strokes.some(s => isIntegral({ s, b: boxOf([s]) }));
+  const got = readOnce(strokes, tall ? { ...brain, letters: brain.letters + 'dc' } : brain, valid, fits); // ∫ will end in dx
+  // Words and ∫ have to earn their place: if the line makes no sense with them, read it without
+  if (/[a-z]{2}|∫/.test(got.text) ? got.sure === undefined : tall) return readOnce(strokes, { ...brain, simple: true }, valid, fits);
+  return got;
+}
+function readOnce(strokes, brain, valid, fits) {
   if (!strokes.length) return { text: '', symbols: [] };
   const items = strokes.map(s => ({ s, b: boxOf([s]) }));
+
   const tall = items.map(i => Math.max(i.b.h, 0.5 * i.b.w * !isFlat(i.b))).sort((a, b) => a - b);
   const H = tall[Math.floor(tall.length * 0.7)] || 1;
   const tokens = layout(items, brain, H), syms = tokens.filter(t => typeof t !== 'string');

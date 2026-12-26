@@ -157,7 +157,8 @@ function draw(li) {
 
 function reading(li) {
   const above = li.previousElementSibling?.querySelector('input').value;
-  const got = read(li.strokes, brain, isMaths, above ? t => follows(above, t) : null);
+  const mind = above?.includes('∫') ? { ...brain, letters: brain.letters + 'c' } : brain; // + c comes next
+  const got = read(li.strokes, mind, isMaths, above ? t => follows(above, t) : null);
   return { ...got, text: finish(got.text
     .replace(/\(\((\d+|[a-z])\)\//g, '($1/').replace(/\/\((\d+|[a-z])\)\)/g, '/$1)') // ((3)/(7)) reads better as 3/7
     .replace(/(^|=)\(([\da-z]+\/[\da-z]+)\)(?=$|=)/g, '$1$2')
@@ -263,7 +264,7 @@ function remember(c, strokes) {
 }
 
 // A minute of copying symbols, so it starts out knowing your hand
-const COPY = [...'0123456789xy+()<>π', ...'0123456789xy+()'];
+const COPY = [...'0123456789xy+()<>π', 'sin', 'cos', 'tan', 'log', '∫', ...'0123456789xy+()', 'sin', 'cos', 'tan'];
 let step = 0;
 pad.strokes = [];
 pad.done = () => {
@@ -277,7 +278,7 @@ function ask(n) {
   if (n >= COPY.length) { lesson.close(); return toast('Learnt your writing'); }
   $('copy').textContent = `Write ${COPY[n]}`;
   $('count').textContent = `${n + 1} of ${COPY.length}. Pause when you have finished it.`;
-  $('progress').value = n;
+  $('progress').max = COPY.length; $('progress').value = n;
 }
 const wipe = () => { clearTimeout(pad.wait); live = null; pad.strokes = []; draw(pad); };
 const startLesson = () => { lesson.showModal(); wipe(); ask(0); };
@@ -321,6 +322,10 @@ const HELP = {
   power: ['powers', 'Look at the powers.', 'To multiply powers of the same letter, add them. a² × a⁴ is a·a times a·a·a·a, which is a⁶.'],
   sides: ['doing the same to both sides', 'Did you do the same thing to all of both sides?', 'If you halve or double, do it to every term. a/3 + 2 = 5 times 3 is a + 6 = 15.'],
   sum: ['arithmetic', 'Look at the arithmetic.', 'Try working it out a second way, or backwards.'],
+  system: ['simultaneous equations', 'Put your numbers back into both equations.', 'An answer has to fit both. For a + b = 9 and a − b = 1, a = 5 needs b = 4, because 5 + 4 = 9 and 5 − 4 = 1.'],
+  differentiate: ['differentiating', 'Take it one term at a time.', 'Times by the power, then take one off the power. a³ + 4a becomes 3a² + 4, and a number by itself goes.'],
+  integrate: ['integrating', 'Differentiate your answer. Do you get back to the start?', 'Add one to the power, then divide by the new power. 6a² becomes 6a³/3, which is 2a³.'],
+  constant: ['forgetting + c', 'Something is missing at the end.', 'Any number disappears when you differentiate, so going backwards you add + c.'],
   other: ['other steps', 'Try one number in this line and the line above. They should agree.', 'Every line should say the same thing as the one before it, just written differently.'],
   separate: [null, 'Is this a new equation? Leave a space before it.', null],
   lost: ['missing answers', 'Could there be another answer?', 'Squares usually have two answers: a² = 49 gives 7 and −7. Dividing by a letter can also lose the answer 0.'],
