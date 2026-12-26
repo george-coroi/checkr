@@ -81,6 +81,7 @@ addEventListener('keydown', e => {
 let tap = null, penAt = -1e9;
 addEventListener('touchstart', e => {
   const fingers = [...e.touches].filter(t => t.touchType !== 'stylus');
+  if (e.target.closest?.('aside, #calc, .dock, .bar')) { tap = null; return; } // quick presses on buttons are not a gesture
   if (fingers.length < e.touches.length || e.timeStamp - penAt < 400) { tap = null; penAt = e.timeStamp; return; } // a palm, not a tap
   if (e.touches.length === 1) tap = { at: e.timeStamp, most: 1, from: {} };
   if (!tap) return;
@@ -449,6 +450,7 @@ async function setUp() {
   squared(recall('-squared', false));
   setTool(recall('-pen', matchMedia('(any-pointer: coarse)').matches) ? 'pen' : 'keyboard');
   buttons(); tally();
+  calculator(recall('-calc-open', false) && !matchMedia('(max-width: 900px)').matches);
   try { await start(); } catch (e) { console.error(e); toast('Could not open your notes'); }
   if (location.protocol === 'https:') navigator.serviceWorker?.register('sw.js');
 }

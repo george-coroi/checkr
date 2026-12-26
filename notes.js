@@ -121,7 +121,11 @@ function list() {
   box.scrollTop = top;
 }
 
-function side(open) { document.body.classList.toggle('side', open); setTimeout(redraw, 0); }
+function side(open) {
+  document.body.classList.toggle('side', open);
+  if (open && !roomy() && document.body.classList.contains('calc')) calculator(false);
+  setTimeout(redraw, 0);
+}
 
 // ---------- folders ----------
 
@@ -197,7 +201,7 @@ async function start() {
     store('-moved', true);
   }
   navigator.storage?.persist?.();
-  document.body.classList.toggle('side', !matchMedia('(max-width: 900px)').matches);
+  document.body.classList.toggle('side', !matchMedia('(max-width: 900px)').matches && (roomy() || !document.body.classList.contains('calc')));
   const last = notes.find(n => n.id === recall('-open', '') && !n.deleted);
   last ? openNote(last) : openNext();
 }
