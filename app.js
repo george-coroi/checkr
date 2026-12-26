@@ -19,7 +19,12 @@ function toast(text) {
 const neat = s => s.replace(/\^(\d+)(?=\D)/g, (_, d) => [...d].map(c => '⁰¹²³⁴⁵⁶⁷⁸⁹'[c]).join(''))
   .replace(/sqrt/g, '√').replace(/pi/g, 'π').replace(/\*/g, '×').replace(/<=/g, '≤').replace(/>=/g, '≥')
   .replace(/\+[-−]/g, '±').replace(/-/g, '−');
-const finish = s => neat(s + ' ').trimEnd();
+// Even gaps around signs, as in a textbook, but none after a minus that only means "negative"
+const space = s => s.replace(/\s*([=<>≤≥+−±×÷])\s*/g, (_, c, i) => {
+  const before = s.slice(0, i).trimEnd(), alone = '+−±'.includes(c) && (!before || /([=<>≤≥+−±×÷/(,√^]|\bor|\band)$/.test(before));
+  return alone ? (/([(/√^]|^)$/.test(before) ? c : ' ' + c) : ` ${c} `;
+}).replace(/ {2,}/g, ' ').trim();
+const finish = s => space(neat(s + ' '));
 const rows = () => [...page.children];
 const inputs = () => rows().map(li => li.querySelector('input'));
 
@@ -398,10 +403,22 @@ page.addEventListener('paste', e => {
   lines.forEach((r, i) => { i || box.value ? box = addRow(finish(r), box.parentElement) : box.value = finish(r); });
   box.focus(); commit(); edited();
 });
-for (const c of ['²', '√', '±', '×', '/', '(', ')', '≤', '≥', 'π']) {
-  const b = el('button', c, () => { (last?.isConnected ? last : inputs().at(-1)).focus(); document.execCommand('insertText', false, c); });
-  b.onpointerdown = e => e.preventDefault(); // keep the cursor (and the on-screen keyboard) where it is
-  document.querySelector('.keys').append(b);
+const KEYS = [
+  [['x²', '²', 'Squared'], ['x³', '³', 'Cubed'], ['xⁿ', '^', 'Power'], ['√', '√', 'Square root'], ['a⁄b', '/', 'Fraction']],
+  [['(', '(', 'Open bracket'], [')', ')', 'Close bracket']],
+  [['×', '×', 'Times'], ['÷', '÷', 'Divide'], ['±', '±', 'Plus or minus']],
+  [['<', '<', 'Less than'], ['>', '>', 'More than'], ['≤', '≤', 'Less than or equal to'], ['≥', '≥', 'More than or equal to']],
+  [['π', 'π', 'Pi'], ['or', ' or ', 'Or']],
+];
+for (const set of KEYS) {
+  const group = document.createElement('span');
+  for (const [label, text, name] of set) {
+    const b = el('button', label, () => { (last?.isConnected ? last : inputs().at(-1)).focus(); document.execCommand('insertText', false, text); });
+    b.setAttribute('aria-label', name);
+    b.onpointerdown = e => e.preventDefault(); // keep the cursor (and the on-screen keyboard) where it is
+    group.append(b);
+  }
+  document.querySelector('.keys').append(group);
 }
 
 // ---------- start ----------

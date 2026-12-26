@@ -13,7 +13,6 @@
   --drop: 0 8px 28px light-dark(rgb(0 0 0 / .13), rgb(0 0 0 / .45));
   --glass: blur(22px) saturate(180%);
   --ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
-  --maths: "STIX Two Text", "Cambria Math", Cambria, "New York", Georgia, serif;
   --ease: cubic-bezier(.32, .72, 0, 1); --side: 330px; --left: 0px; --kb: 0px;
 }
 * { box-sizing: border-box; }
@@ -85,7 +84,7 @@ li { display: grid; grid-template-columns: 48px minmax(0, 1fr); align-items: cen
 .pen svg { stroke-width: 2.8; }
 .pen path { stroke-dasharray: 1; animation: draw .3s var(--ease); }
 @keyframes draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
-li input { width: 100%; height: 48px; padding: 0 12px 0 0; border-radius: 0; font: 24px var(--maths); }
+li input { width: 100%; height: 48px; padding: 0 12px 0 0; border-radius: 0; font: 22px var(--ui); letter-spacing: .005em; }
 li input:focus { outline: 0; }
 .say { grid-column: 2; padding: 2px 12px 10px 0; display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; }
 .say p { margin: 0; max-width: 62ch; }
@@ -103,15 +102,15 @@ canvas { width: 100%; height: 100%; display: block; touch-action: pan-y; cursor:
 .pen-mode li { border-bottom: 1px solid var(--rule); }
 .pen-mode.squared li { border-color: transparent; }
 .pen-mode .pen { grid-row: 1; }
-.pen-mode li input { display: none; grid-column: 2; height: 44px; font-size: 19px; color: var(--soft); }
+.pen-mode li input { display: none; grid-column: 2; height: 44px; font-size: 17px; color: var(--soft); }
 .pen-mode.reading li input, .pen-mode li.typed input, .pen-mode .unread input { display: block; }
 .pen-mode.reading li:last-child input { display: none; }
 .pen-mode li input:focus { color: var(--text); }
 .pen-mode .keys { display: none; }
 
 /* ---------- tools ---------- */
-.dock { position: fixed; z-index: 5; inset: auto 14px calc(14px + env(safe-area-inset-bottom) + var(--kb)) calc(14px + var(--left)); width: fit-content; margin: 0 auto; padding: 6px; border-radius: 32px; transition: left .4s var(--ease); }
-.keys, .tools, .tools span { display: flex; align-items: center; justify-content: center; gap: 4px; }
+.dock { position: fixed; z-index: 5; inset: auto 14px calc(14px + env(safe-area-inset-bottom) + var(--kb)) calc(14px + var(--left)); width: fit-content; max-width: calc(100vw - 28px - var(--left)); margin: 0 auto; padding: 6px; border-radius: 32px; transition: left .4s var(--ease); }
+.tools, .tools span { display: flex; align-items: center; justify-content: center; gap: 4px; }
 .tools { gap: 12px; }
 .tools .icon { width: 52px; height: 48px; border-radius: 24px; color: var(--soft); }
 .tools .icon[aria-pressed="true"] { color: var(--text); background: var(--thumb); box-shadow: 0 1px 6px rgb(0 0 0 / .16); }
@@ -120,8 +119,12 @@ canvas { width: 100%; height: 100%; display: block; touch-action: pan-y; cursor:
 .inks button[aria-pressed="true"]::before { box-shadow: 0 0 0 2.5px var(--paper), 0 0 0 5px var(--c); }
 [data-ink="0"] { --c: var(--ink); } [data-ink="1"] { --c: var(--blue); } [data-ink="2"] { --c: var(--red); } [data-ink="3"] { --c: var(--green); }
 body:not(.pen-mode) .inks { display: none; }
-.keys { flex-wrap: wrap; margin-bottom: 6px; }
-.keys button { width: 46px; height: 44px; border-radius: 14px; font: 21px var(--maths); background: var(--fill); }
+/* one row of symbols; on a narrow screen it scrolls sideways */
+.keys { display: flex; overflow-x: auto; margin: 0 2px 6px; padding-bottom: 6px; border-bottom: 1px solid var(--rule); border-radius: 26px 26px 0 0; scrollbar-width: none; }
+.keys::-webkit-scrollbar { display: none; }
+.keys span { display: flex; flex: none; } .keys span + span { margin-left: 5px; padding-left: 5px; border-left: 1px solid var(--rule); }
+.keys button { min-width: 44px; height: 44px; padding: 0 6px; border-radius: 22px; font: 400 19px var(--ui); }
+.keys button:hover { background: var(--fill); }
 .main { min-height: 48px; padding: 0 26px; border-radius: 24px; font-size: 17px; font-weight: 600; color: #1c1c1e; background: var(--yellow); }
 
 /* ---------- menu, sheets, toast ---------- */
