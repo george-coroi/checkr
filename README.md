@@ -7,7 +7,7 @@ Write out your algebra. If a line does not follow from the one above, a quiet ? 
 - Works with a pen, a finger or a keyboard. Two-finger tap to undo, three-finger tap to redo.
 - On an iPad, open it in Safari, then Share, then Add to Home Screen.
 - Notes sit in a list you can search and sort into folders, like Apple Notes.
-- clicker, a pop-up scientific calculator with exact fractions, roots and π, plus statistics, tables and ratios.
+- clicker, a pop-up scientific calculator with exact fractions, roots and π.
 - The live ? only speaks up about handwriting it is sure it read. Check, at the end, looks at every line.
 - Your writing stays on your device. There is no account and no server.
 
