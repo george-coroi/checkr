@@ -615,7 +615,7 @@ const makeCalc = (() => {
       neg: [p('⁻')],
       dms: [() => { if (done) { done.sexa = !done.sexa; done.eng = done.fact = null; } else put('°'); }, () => { if (done) { const f = primes(done.v.f); if (f) done.fact = done.fact ? null : f; } }],
       inv: [p('⁻¹'), p('!')], sin: [p('sin('), p('sin⁻¹(')], cos: [p('cos('), p('cos⁻¹(')], tan: [p('tan('), p('tan⁻¹(')],
-      sto: [() => { shift = 'STO'; }, recall], eng: [() => eng(1), () => eng(-1)], lb: [p('(')], rb: [p(')'), p(',')],
+      sto: [() => { shift = 'STO'; }, recall], store: [() => pick('Store in', VARS.map(v => [v, () => keep(v)]))], eng: [() => eng(1), () => eng(-1)], lb: [p('(')], rb: [p(')'), p(',')],
       sd: [() => { if (done) { if (done.sexa || done.fact || done.eng !== null) done.sexa = false, done.fact = done.eng = null; else done.i = (done.i + 1) % done.list.length; } },
         () => { if (done) { st.set.mixed = !st.set.mixed; const i = done.i; done = forms(done.v); done.i = Math.min(i, done.list.length - 1); } }],
       mplus: [() => keep('M', 1), () => keep('M', -1)],
@@ -661,10 +661,10 @@ const makeCalc = (() => {
       let out = '';
       if (done) out = done.pair ? done.pair.join('<mspace width=".8em"></mspace>') : done.fact ? done.fact : done.eng !== null ? sciText(String(Number((done.v.f / 10 ** done.eng).toPrecision(10))), done.eng) : done.sexa ? sexagesimal(done.v.f) : done.list[done.i][1];
       const show = job?.show;
-      return { flags, label: show ? '' : job?.label || '', input: show ? '' : draw(main, done || error ? null : cur), hint: job && !show && !main.k.length && job.first != null ? String(job.first) : '',
+      return { flags, next: done && !done.pair && done.list.length > 1 ? done.list[done.sexa || done.fact || done.eng !== null ? done.i : (done.i + 1) % done.list.length][0] : '', label: show ? '' : job?.label || '', input: show ? '' : draw(main, done || error ? null : cur), hint: job && !show && !main.k.length && job.first != null ? String(job.first) : '',
         output: error ? '' : out, error, table: show?.rows ? show : null, lines: show?.lines || (show ? null : job?.lines) || null };
     }
-    return { press, choose(i) { try { if (menu?.items[i]) choose_(i); } catch (e) { error = e.message; } }, screen, get shift() { return shift; },
+    return { press, choose(i) { try { if (menu?.items[i]) choose_(i); } catch (e) { error = e.message; } }, screen, get mode() { return mode; },
       save: () => ({ set: st.set, ans: wrap(st.ans), vars: Object.fromEntries(Object.entries(st.vars).map(([n, v]) => [n, wrap(v)])) }) };
   };
 })();

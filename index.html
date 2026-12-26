@@ -47,8 +47,10 @@
 <div id="symbols" class="glass" role="group" aria-label="Maths symbols"></div>
 
 <section id="calc" class="glass" aria-label="Clicker, the calculator">
-  <div id="plate"><strong>clicker</strong><button class="icon" id="calc-close" aria-label="Close the calculator"><svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></svg></button></div>
-  <div id="lcd"><div id="calc-flags"></div><div id="calc-in"></div><div id="calc-out" aria-live="polite"></div></div>
+  <div id="plate"><strong>clicker</strong><button id="calc-mode" aria-label="Change what clicker does">Calculate<svg viewBox="0 0 24 24"><path d="M7 10l5 5 5-5"/></svg></button><button class="icon" id="calc-setup" aria-label="Calculator settings"><svg viewBox="0 0 24 24"><path d="M4 8h9M19 8h1M4 16h1M11 16h9"/><circle cx="16" cy="8" r="2.6"/><circle cx="8" cy="16" r="2.6"/></svg></button><button class="icon" id="calc-close" aria-label="Close the calculator"><svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></svg></button></div>
+  <div id="lcd"><div id="calc-flags"></div><div id="calc-in"></div><div class="result"><button id="calc-form" hidden></button><div id="calc-out" aria-live="polite"></div></div></div>
+  <div class="switch"><div id="tabs" role="group" aria-label="Sets of keys"></div><button class="icon" id="calc-left" aria-label="Move left"><svg viewBox="0 0 24 24"><path d="M14 7l-5 5 5 5"/></svg></button><button class="icon" id="calc-right" aria-label="Move right"><svg viewBox="0 0 24 24"><path d="M10 7l5 5-5 5"/></svg></button></div>
+  <div id="sets"></div>
   <div id="keys"></div>
 </section>
 
@@ -98,7 +100,7 @@
   <h3>Gestures</h3>
   <p>Tap with two fingers to undo and three to redo. Once you have used an Apple Pencil, your fingers only scroll.</p>
   <h3>The two circles</h3>
-  <p>In the bottom left corner. One opens maths symbols for typing. The other opens clicker, a calculator with the keys of a Casio fx-83GTX. Shift and Alpha change what the keys show. Drag it by its name to move it. S⇔D switches between a fraction and a decimal, and Menu has statistics, tables and ratios.</p>
+  <p>In the bottom left corner. One opens maths symbols for typing. The other opens clicker, a scientific calculator. Drag it by its name to move it. Functions and More have the less common keys. The button beside an answer switches it between exact and decimal, and tapping Calculate gives you statistics, tables and ratios.</p>
   <h3>Typing</h3>
   <p>One step per line, then Enter. x^2 becomes x², sqrt becomes √, * becomes ×, &lt;= becomes ≤ and pi becomes π. Write two answers as “x = 2 or x = 3”. Angles are in degrees.</p>
   <form method="dialog" class="row"><button class="quiet">Done</button></form>
