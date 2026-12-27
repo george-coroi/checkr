@@ -11,12 +11,12 @@ Write out your algebra. If a line does not follow from the one above, a quiet ? 
 - The live ? only speaks up about handwriting it is sure it read. Check, at the end, looks at every line.
 - Your writing stays on your device. There is no account and no server.
 
-Checking is plain maths (`engine.js`), with no AI. Handwriting is read on the device by a small transformer (`line.js`, weights in `line.model.js`) that looks at a whole line at once. Nothing you write is sent anywhere.
+Checking is plain maths (`engine.js`), with no AI. When a line is wrong, `why.js` tries mistakes students really make on the line above until one gives exactly what was written, so it names the mistake instead of guessing. Handwriting is read on the device by a small transformer (`line.js`, weights in `line.model.js`) that looks at a whole line at once, in the order it was written and again in reading order. Nothing you write is sent anywhere.
 
 Topics it follows are listed, with examples, in `topics.test.mjs`.
 
-Tests: `node engine.test.mjs`, `node topics.test.mjs`, `node line.test.mjs`, `node calc.test.mjs` and `node scripts.test.mjs`. Retraining: see `train/line/README.md`.
+Tests: `node engine.test.mjs`, `node topics.test.mjs`, `node school.test.mjs` (right working must never be questioned), `node why.test.mjs` (the right mistake is named and the answer is never given away), `node line.test.mjs`, `node calc.test.mjs` and `node scripts.test.mjs`. Retraining: see `train/line/README.md`.
 
 ## Handwriting data
 
-The reader learnt from [MathWriting](https://arxiv.org/abs/2404.10690) by Google Research (CC BY-NC-SA 4.0) and UJI Pen Characters v2 from the UCI Machine Learning Repository (CC BY 4.0). Because of the first, `line.model.js` is shared under CC BY-NC-SA 4.0 and may not be used commercially.
+The reader learnt from [MathWriting](https://arxiv.org/abs/2404.10690) by Google Research (CC BY-NC-SA 4.0), the training half of [CROHME 2023](https://zenodo.org/records/8428035) (Nantes Université, RIT, ISICAL, TUAT and Luleå, CC BY-NC-SA 3.0) and UJI Pen Characters v2 from the UCI Machine Learning Repository (CC BY 4.0). Because of the first two, `line.model.js` is shared under CC BY-NC-SA 4.0 and may not be used commercially.
