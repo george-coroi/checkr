@@ -19,5 +19,10 @@ for (const [name, how, need] of [['neat', s => s, .85], ['wobbly', s => shake(s,
   console.log(`${name}: ${ok}/${all} lines right`);
   if (ok < need * all) { bad++; console.log('READING GOT WORSE'); }
 }
+// Only maths: a scribble is left alone
+let left = 0;
+for (let k = 0; k < 20; k++) if (line.readLine(net, Array.from({ length: 3 }, (_, n) => Array.from({ length: 40 }, (_, i) => [60 + n * 90 + 40 * Math.cos(i * (.4 + R())), 60 + 40 * Math.sin(i * (.4 + R()))])), 'xy', valid).aside) left++;
+console.log(`scribbles left alone: ${left}/20`);
+if (left < 15) { bad++; console.log('GUESSING AT SCRIBBLES'); }
 console.log(bad ? `${bad} FAILED` : 'all passed');
 process.exit(bad ? 1 : 0);

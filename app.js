@@ -58,7 +58,7 @@ function fill() {
 
 // Each step is the whole page. Strokes are never changed once drawn, so steps share them and cost little.
 let now = [], past = [], future = [], typed = false;
-const snap = () => rows().map(li => ({ text: li.querySelector('input').value, strokes: li.strokes, was: li.was, sure: li.sure, pending: li.pending }));
+const snap = () => rows().map(li => ({ text: li.querySelector('input').value, strokes: li.strokes, was: li.was, sure: li.sure, aside: li.aside, pending: li.pending }));
 function commit() {
   past = [...past, now].slice(-200); future = []; now = snap(); typed = false;
   buttons();
@@ -173,7 +173,7 @@ function reading(li) {
 }
 function readInk(li) {
   const got = reading(li);
-  li.sure = got.sure; li.pending = false;
+  li.sure = got.sure; li.aside = !!got.aside; li.pending = false;
   li.querySelector('input').value = li.was = got.text;
   fill();
   now = snap(); // reading belongs to the stroke, so it is not a step of its own
@@ -290,7 +290,7 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { re
 
 // ---------- checking ----------
 
-// A nudge, then where to look, then the rule on a different question. Never the answer.
+// A nudge, then where to look, then what went wrong (see explain in engine.js), then the rule on a different question. Never the answer.
 const HELP = {
   sign: ['plus and minus signs', 'Look at the plus and minus signs.', 'Do the same thing to both sides. In x + 7 = 12, take 7 off both sides, so 12 goes down to 5.'],
   bracket: ['opening brackets', 'Look at how you opened the bracket.', 'What is outside multiplies everything inside, sign included. So −4(a − 5) is −4a + 20.'],
@@ -316,13 +316,19 @@ let checked = false, slips = recall('-slips', []); // [{kind, key}]
 const inView = li => li.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
 
 function nudge(li, m, key) {
-  const [, where, why] = HELP[m.kind], say = li.lastElementChild;
+  const [, where, rule] = HELP[m.kind], why = explain(inputs().map(b => b.value), rows().indexOf(li)), say = li.lastElementChild;
   say.append(el('p', m.is === 'note' ? 'Check your answer again.' : 'Check this line again.'));
   const more = el('button', 'Hint', () => {
     more.before(el('p', where));
-    if (!why) return more.remove();
-    more.textContent = 'Why?';
-    more.onclick = () => { more.before(el('p', why)); more.remove(); inView(li); };
+    // First what happened in this line, then the rule behind it
+    const next = [why && ['Explain my mistake', why], rule && [why ? 'Show me the rule' : 'Why?', rule]].filter(Boolean);
+    const step = () => {
+      const now = next.shift();
+      if (!now) return more.remove();
+      more.textContent = now[0];
+      more.onclick = () => { more.before(el('p', now[1])); step(); inView(li); };
+    };
+    step();
     inView(li);
   });
   say.append(more);
@@ -382,6 +388,7 @@ function refresh() {
     const ask = !checked && slip && settled(li), open = ask && li.asked === lines[i];
     if (!checked && !open && (byPen || m.is !== 'unread' || box === document.activeElement)) m = { is: ask ? 'query' : good ? 'good' : m.is === 'blank' ? 'blank' : hazy(li) ? 'hazy' : 'start' };
     else if (checked && good && m.is === 'start') m = { is: 'good' };
+    if (li.aside && li.strokes.length && !lines[i]) m = { is: checked ? 'aside' : 'blank' };
     if (open) m = { ...m, soft: true }; // a nudge, not a verdict: the cross waits for Check
     const pen = li.firstElementChild, say = li.lastElementChild;
     // Marks stay put until their own line changes, so the page never jumps under the pen
@@ -416,7 +423,8 @@ function refresh() {
       pen.append(b);
       li.style.setProperty('--end', `${endOf(li, box)}px`);
     }
-    if (m.is === 'unread') say.append(el('p', li.strokes.length ? 'I cannot read this line. Tap the text to correct it.' : 'I cannot read this line.'));
+    if (m.is === 'aside' || (m.is === 'unread' && wordy(lines[i]))) say.append(el('p', 'This does not look like maths, so checkr has left it alone.'));
+    else if (m.is === 'unread') say.append(el('p', li.strokes.length ? 'I cannot read this line. Tap the text to correct it.' : 'I cannot read this line.'));
     if (m.is === 'unsure') say.append(el('p', 'I cannot check this kind of step yet.'));
     if (m.is !== 'wrong' && m.is !== 'note') return;
     const key = `${lines[i - 1] || ''}|${lines[i]}`;

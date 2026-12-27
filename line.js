@@ -178,14 +178,22 @@ const LENGTH = 0.35;  // makes up for longer lines always being less likely
 const TRUST = 2.5;    // a reading this close behind wins if it agrees with the line above
 const SURE = 2.2;     // the lead a reading needs before the live check speaks up about it
 const lettersIn = s => new Set(s.replace(/sin|cos|tan|log|ln|d[xy]\)?\/\(?dx|∫|dx/g, '').match(/[a-z]/g) || []);
+// It only knows maths, so it says when something else is on the line: words, or a doodle it can make nothing of
+const DOODLE = -1.1;  // how unsure it is of each symbol; real maths, even messy, is far above this
+const wordy = s => /[a-z]{4,}/i.test(s.replace(/sin|cos|tan|log|ln|sqrt/g, ' '));
+function isMathsInk(net, y, T) {
+  const [top] = readings(net, y, T, net.all ??= net.tokens.map(() => true), 4);
+  return !wordy(written_(net, top.ids)) && top.score / Math.max(1, top.ids.length) > DOODLE;
+}
 // net: the reader. known: letters used before, like 'xy'. valid(text): is it maths? fits(text): does it follow the line above?
 function readLine(net, strokes, known, valid, fits) {
   strokes = strokes.filter(s => s.length);
   // A speck is a slip of the hand or the edge of a palm, not a line of maths
   const xs = strokes.flat().map(p => p[0]), ys = strokes.flat().map(p => p[1]);
   if (!strokes.length || Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) < SPECK) return { text: '', sure: true };
-  const { out } = pieces(strokes);
-  return choose(net, look(net, out), out.length, known, valid, fits);
+  const { out } = pieces(strokes), y = look(net, out);
+  if (!isMathsInk(net, y, out.length)) return { text: '', sure: true, aside: true };
+  return choose(net, y, out.length, known, valid, fits);
 }
 function choose(net, y, T, known, valid, fits) {
   const allow = net.allow ??= net.tokens.map(c => !NEVER.test(c));
@@ -204,4 +212,4 @@ function choose(net, y, T, known, valid, fits) {
   return { text: good[0][0], sure: good[0][0] === all[0][0] && (good.length < 2 || good[0][1] - good[1][1] > SURE) };
 }
 
-if (typeof module !== 'undefined') module.exports = { loadReader, pieces, describe, look, readings, written_, readLine, choose };
+if (typeof module !== 'undefined') module.exports = { loadReader, pieces, describe, look, readings, written_, readLine, choose, wordy };

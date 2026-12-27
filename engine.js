@@ -695,6 +695,162 @@ function agrees(line, sols) {
   return sols.every(env => line.alts.some(alt => alt.every(r => fits(r, env))));
 }
 
+// ---------- saying what went wrong ----------
+
+// Every sentence here is about the student's own numbers and is worked out, not guessed. If nothing certain can be said it
+// returns null. It says what happened and where, and stops short of the right line.
+const say_ = x => { const r = Math.round(x), n = near(x, r) ? String(r) : near(x * 100, Math.round(x * 100)) ? String(+x.toFixed(2)) : (x => { for (let d = 3; d <= 12; d++) if (near(x * d, Math.round(x * d))) return `${Math.round(x * d)}/${d}`; return null; })(x) || String(+x.toPrecision(3)); return n.replace('-', '−'); };
+const raised = i => i > 1 ? [...String(i)].map(c => SUP[c]).join('') : '';
+const termOf = (c, i, v) => !i ? say_(c) : (near(Math.abs(c), 1) ? (c < 0 ? '−' : '') : say_(c).replace(/(.+\/.+)/, '($1)')) + v + raised(i);
+const polyText = (p, v) => p.map((c, i) => near(c, 0) ? null : [c, i]).filter(Boolean).reverse().map(([c, i], n) => n ? (c < 0 ? ' − ' : ' + ') + termOf(Math.abs(c), i, v) : termOf(c, i, v)).join('') || '0';
+const kindOfTerm = (i, v) => i ? `${v}${raised(i)} term` : 'number on its own';
+function poly(tree, v) {
+  const q = fraction(tree, v, {});
+  if (!q || pTrim(q[1]).length > 1) return null;
+  return pTrim(q[0].map(c => c / q[1][0])).map(c => near(c, Math.round(c)) ? Math.round(c) : c);
+}
+const at = (p, i) => p[i] || 0;
+const zero = p => p.every(c => near(c, 0));
+const pretty_ = s => s.replace(/\^\((-?\d+)\)|\^(\d)/g, (_, a, b) => [...(a || b)].map(c => c === '-' ? '⁻' : SUP[c]).join('')).replace(/sqrt/g, '√').replace(/\*/g, '×').replace(/\s*([=<>≤≥])\s*/g, ' $1 ').replace(/(?<=[\w)²³])\s*([+-])\s*/g, ' $1 ').replace(/-/g, '−').trim();
+const listed = xs => xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`;
+
+// k(ax + b) inside a tree: [outside, the bracket], when the outside is a plain number or a letter
+function brackets(n, out = []) {
+  if (!Array.isArray(n)) return out;
+  if (n[0] === '*') for (const [k, b] of [[n[1], n[2]], [n[2], n[1]]]) if ('+-'.includes(b[0]) && !'+-'.includes(k[0])) out.push([k, b]);
+  n.forEach(c => brackets(c, out));
+  return out;
+}
+// Which terms differ between what the line should say and what it says
+function byTerm(want, got, v, from) {
+  const n = Math.max(want.length, got.length), off = [], right = [];
+  for (let i = n - 1; i >= 0; i--) if (!near(at(want, i), at(got, i))) off.push(i); else if (!near(at(want, i), 0)) right.push(i);
+  if (!off.length || off.length > 2) return null;
+  const i = off[0], good = right.length ? `The ${listed(right.map(j => kindOfTerm(j, v)))} ${right.length > 1 ? 'are' : 'is'} right. ` : '';
+  if (off.length === 1) for (const [k, b] of brackets(from)) {
+    const out = poly(k, v), inside = poly(b, v);
+    if (!out || !inside || out.length > 1 || near(at(inside, i), 0)) continue;
+    const times = say_(out[0]), left = termOf(at(inside, i), i, v);
+    if (near(at(got, i) - (at(want, i) - out[0] * at(inside, i)), at(inside, i))) return `The ${times} outside the bracket multiplies everything inside. You used it on ${listed(right.map(j => termOf(at(inside, j), j, v)).filter(t => t !== '0')) || 'the rest'}, but not on ${left}.`;
+    if (near(at(got, i) - (at(want, i) - out[0] * at(inside, i)), -out[0] * at(inside, i))) return `${good}The sign of the ${kindOfTerm(i, v)} is wrong. It comes from ${times} × ${left.startsWith('−') ? `(${left})` : left}.`;
+  }
+  if (off.length === 1 && near(at(got, i), 0)) return `${good}The ${kindOfTerm(i, v)} has gone missing.`;
+  if (off.length === 1 && near(at(want, i), 0)) return `${good}There should not be ${i ? `an ${v}${raised(i)} term` : 'a number on its own'} at all, but you have ${termOf(at(got, i), i, v)}.`;
+  if (off.length === 1 && near(at(want, i), -at(got, i))) return `${good}The ${kindOfTerm(i, v)} has the wrong sign.`;
+  return off.length === 1 ? `${good}Work out the ${kindOfTerm(i, v)} again: it is not ${termOf(at(got, i), i, v)}.` : good ? `${good}The ${listed(off.map(j => kindOfTerm(j, v)))} are not.` : null;
+}
+// From one equation to the next: what was done to each side?
+function bothSides(a, b, v) {
+  const [l, r, L, R] = [a.l, a.r, b.l, b.r].map(t => poly(t, v));
+  if (!l || !r || !L || !R) return null;
+  const k = (p, q) => { const i = p.findIndex(c => !near(c, 0)); if (i < 0) return null; const x = at(q, i) / p[i]; return x && p.length === q.length && p.every((c, j) => near(c * x, at(q, j))) ? x : null; };
+  const did = x => near(Math.abs(x), 1) ? 'changed the sign of' : Math.abs(x) < 1 ? 'divided' : 'multiplied', by = x => near(Math.abs(x), 1) ? '' : ` by ${say_(Math.abs(x) < 1 ? 1 / x : x)}`;
+  const x = k(l, L), y = zero(r) ? null : k(r, R);
+  const plainly = x && [x, 1 / x].some(n => near(n, Math.round(n))); // by 4 or a third, not by 1.56
+  if (plainly && !near(x, 1) && !zero(r) && l.length > 1) {
+    if (y && near(y, 1)) return `You ${did(x)} the left side${by(x)}, but left the right side as it was.`;
+    if (y && near(y * x, 1)) return `You ${did(x)} the left side${by(x)}, but ${did(y)} the right side${by(y)}.`;
+    if (r.length === 1 && R.length === 1) return `You ${did(x)} the left side${by(x)}, which is fine. Now do the same to the right: ${Math.abs(x) < 1 ? `${say_(r[0])} ÷ ${say_(1 / x)}` : `${say_(r[0])} × ${say_(x)}`} is not ${say_(R[0])}.`;
+  }
+  const d = pTrim(pAdd(l, L, -1)), e = pTrim(pAdd(r, R, -1)), one_ = p => p.filter(c => !near(c, 0)).length === 1 ? p.findIndex(c => !near(c, 0)) : -1, i = one_(d);
+  if (i >= 0 && !zero(d)) {
+    const t = d[i], took = t > 0 ? 'took' : 'added', amount = termOf(Math.abs(t), i, v), off = t > 0 ? `took ${amount} off` : `added ${amount} to`;
+    if (zero(e)) return `You ${off} the left side, but left the right side as it was.`;
+    if (zero(pTrim(pAdd(d, e)))) return `You ${off} the left side, but ${t > 0 ? `added ${amount} to` : `took ${amount} off`} the right. Both sides need the same.`;
+    if (!i && r.length === 1 && R.length === 1) return `You ${off} the left side, which is fine. Now do the same to the right: ${say_(r[0])} ${t > 0 ? '−' : '+'} ${amount} is not ${say_(R[0])}.`;
+  }
+  return null;
+}
+// Puts a number in and shows the two sides disagree
+function tryIt(line, v, x) {
+  if (holds(line, { [v]: x })) return null;
+  for (const { l, op, r } of line.alts.flat()) {
+    const a = value(l, { [v]: x }), b = value(r, { [v]: x });
+    if (op !== '=' || !isFinite(a) || !isFinite(b) || Math.abs(a - b) < 0.006 * (1 + Math.abs(b))) continue;
+    const text = pretty_(line.text), sum = varsOf(r).size ? `the left side makes ${say_(a)} and the right side makes ${say_(b)}` : `the left side makes ${say_(a)}, not ${say_(b)}`;
+    return `Put ${v} = ${say_(x)} into ${text}: ${sum}.`;
+  }
+  return null;
+}
+function because(kind, base, line, fix, more = {}) {
+  const vars = [...union(base?.vars || new Set(), line.vars)], v = vars[0];
+  if (more.prev?.alts && line.alts && line.vars.size === 1 && [...line.vars].every(x => more.prev.vars.has(x)) && more.prev.vars.size === 1) { const said = because(kindOf(more.prev, null, line), more.prev, line, null); if (said) return said; }
+  if (more.sols?.length && line.alts) { // two equations at once
+    const s = more.sols[0], r = line.alts[0][0];
+    if (line.alts.length === 1 && isAnswer(r)) for (const g of more.given) for (const e of g.alts.flat()) {
+      const env = { ...s, [r.l[1]]: value(r.r, {}) }, a = value(e.l, env), b = value(e.r, env), others = [...g.vars].filter(x => x !== r.l[1]);
+      if (g.vars.has(r.l[1]) && others.length && !near(a, b)) return `With ${listed(others.map(o => `${o} = ${say_(s[o])}`))}, ${r.l[1]} = ${say_(value(r.r, {}))} does not fit ${pretty_(g.text)}: the left side makes ${say_(a)}, not ${say_(b)}.`;
+    }
+    return 'The pair of numbers that fits both of your equations does not fit this line. Look at how you put the two equations together.';
+  }
+  if (!line.vars.size && line.alts) {
+    for (const { l, op, r } of line.alts.flat()) { const a = value(l, {}), b = value(r, {}); if (op === '=' && isFinite(a) && !near(a, b)) return `The two sides are not equal: the right side is too ${b > a ? 'big' : 'small'}.`; }
+    return null;
+  }
+  if (kind === 'differentiate' && more.want) {
+    const p = poly(more.def, more.v), want = poly(more.want, more.v), got = poly(more.got, more.v);
+    if (!p || !want || !got) return null;
+    for (let i = p.length - 1; i > 0; i--) if (!near(at(p, i), 0) && !near(at(want, i - 1), at(got, i - 1))) {
+      const t = termOf(p[i], i, more.v);
+      if (near(at(got, i), at(want, i) + p[i])) return `You left ${t} as it was. It needs differentiating too.`;
+      if (near(at(got, i - 1), p[i])) return `For ${t}, you took one off the power but did not multiply by the ${i}.`;
+      return `Look at ${t} again. It does not differentiate to ${near(at(got, i - 1), 0) ? 'nothing' : termOf(at(got, i - 1), i - 1, more.v)}.`;
+    }
+    return !near(at(got, 0), at(want, 0)) ? 'A number on its own disappears when you differentiate.' : null;
+  }
+  if (kind === 'integrate' && more.want) { const a = poly(more.want, more.v), b = poly(more.got, more.v); return a && b ? `Differentiate your answer and you get ${polyText(b, more.v)}, not ${polyText(a, more.v)}.` : null; }
+  if (!base) return null;
+  if (line.expr && base.expr) {
+    if (!vars.length) { const a = value(base.expr, {}), b = value(line.expr, {}); return near(a, b) || !isFinite(a) || !isFinite(b) ? null : `This line comes to ${say_(b)}, which is ${b > a ? 'more' : 'less'} than the line above.`; }
+    if (vars.length === 1) {
+      const want = poly(base.expr, v), got = poly(line.expr, v);
+      if (want && got) {
+        if (kind === 'factor') return `Your brackets multiply out to ${polyText(got, v)}, but the line above is ${polyText(want, v)}.`;
+        if (kind === 'square' && near(at(got, 1), 0) && !near(at(want, 1), 0)) return `Squaring a bracket means writing it twice and multiplying everything by everything. That gives ${v} terms too, and yours has none.`;
+        const said = byTerm(want, got, v, base.expr);
+        if (said) return said;
+      }
+      for (const x of [2, 3, 5, 1, 4]) { const a = value(base.expr, { [v]: x }), b = value(line.expr, { [v]: x }); if (isFinite(a) && isFinite(b) && !near(a, b)) return `Try ${v} = ${x}: the line above makes ${say_(a)}, but yours makes ${say_(b)}.`; }
+    }
+    return null;
+  }
+  const a = one(base), b = one(line);
+  if (more.slope) return `Your dy/dx was ${pretty_(more.slope)}, but this line does not match it.`;
+  if (more.set) return `${pretty_(more.set)} does not come to ${say_(value(b.r, {}))}.`;
+  if (vars.length > 1 && vars.length < 5 && a && b && b.l[0] === 'var' && !varsOf(b.r).has(b.l[1])) { // a formula rearranged: put numbers in
+    const w = b.l[1], env = {};
+    [...line.vars].filter(x => x !== w).forEach((x, i) => { env[x] = [12, 2, 3, 5][i]; });
+    const got = value(b.r, env), all = { ...env, [w]: got }, p = value(a.l, all), q = value(a.r, all);
+    if ([...base.vars].every(x => x in all) && isFinite(got) && isFinite(p) && isFinite(q) && !near(p, q)) return `Try ${listed(Object.keys(env).map(x => `${x} = ${env[x]}`))}. Your line gives ${w} = ${say_(got)}, but then the two sides of ${pretty_(base.text)} make ${say_(p)} and ${say_(q)}.`;
+  }
+  if (vars.length === 1 && a && b) {
+    const [l, r, L, R] = [a.l, a.r, b.l, b.r].map(t => poly(t, v));
+    if (l && r && L && R) {
+      if (kind === 'factor' && zero(r) && zero(R)) return `Your brackets multiply out to ${polyText(L, v)}, but the line above has ${polyText(l, v)}.`;
+      const same = (p, q) => pTrim(pAdd(p, q, -1)).every(c => near(c, 0));
+      if (brackets(a.l).length && same(r, R)) { const said = byTerm(l, L, v, a.l); if (said) return said; }
+      const said = bothSides(a, b, v);
+      if (said) return said;
+      if (same(r, R)) { const t = byTerm(l, L, v, a.l); if (t) return t; }
+    }
+  }
+  if (vars.length === 1 && line.alts && !line.alts.flat().every(r => r.op === '=')) {
+    if (fix?.kind === 'flip') return 'To get here you multiplied or divided by a negative number, and that turns the sign round.';
+    if (fix?.kind === 'edge') return 'The line has gained or lost its “or equal to”.';
+    for (const x of [0, 1, -1, 2, -2, 3, -3, 4, 5, -4, -5, 6, 8, 10, -6, -8, -10]) { const a = holds(base, { [v]: x }), b = holds(line, { [v]: x }); if (a !== b) return `Try ${v} = ${say_(x)}: it fits ${b ? 'this line but not the line above' : 'the line above but not this one'}.`; }
+    return null;
+  }
+  if (vars.length === 1 && line.alts) for (const x of line.alts.flat().every(isAnswer) ? line.alts.flat().map(r => value(r.r, {})) : uniq(line.alts.flat().flatMap(r => switches(r, v, {}))).sort((p, q) => (q > 0) - (p > 0))) { const said = tryIt(base, v, x); if (said) return line.alts.flat().every(isAnswer) ? said : said.replace(/^Put (.+?) into/, 'Your line would mean $1. Put that into'); }
+  return null;
+}
+// What went wrong on line i, in the student's own numbers, or null
+let asking = -1;
+function explain(lines, i) {
+  const keep = bridge(lines);
+  asking = keep.indexOf(i);
+  try { return mark(keep.map(n => lines[n]))[asking]?.why || null; } catch { return null; } finally { asking = -1; }
+}
+
 // ---------- marking a page ----------
 
 // Returns one mark per line: {is: blank|start|ok|note|wrong|carried|unsure|unread, kind, fix}
@@ -747,14 +903,14 @@ function markAll(lines) {
       define();
     };
     const say = m => { out.push(m); if (['ok', 'start', 'note', 'unsure'].includes(m.is)) wrongAt = 0; };
-    const wrong = (kind, fix) => { out.push({ is: 'wrong', kind, fix }); prev = line; wrongAt = i + 1; };
+    const wrong = (kind, fix, more, found) => { out.push({ is: 'wrong', kind, fix, ...(asking === i && { why: because(kind, base, line, found, more) }) }); prev = line; wrongAt = i + 1; };
 
     // Something like 3/4 + 1/6 = 11/12 is right or wrong by itself
     if (line.alts && !line.vars.size) {
       const rounded = line.alts.every(alt => alt.every(r => { const w = written(r.r); return relTrue(r, {}) || (w && r.op === '=' && Math.abs(value(r.l, {}) - w.v) <= w.give); }));
       if (!holds(line, {}) && !rounded) {
         const f = briefly(text, () => repair(text, p => p.alts && !p.vars.size && holds(p, {}), lineHoles(line)));
-        return out.push({ is: 'wrong', kind: 'sum', fix: /[-+*×÷/]/.test(text) ? f?.text : undefined });
+        return out.push({ is: 'wrong', kind: 'sum', fix: /[-+*×÷/]/.test(text) ? f?.text : undefined, ...(asking === i && { why: because('sum', null, line) }) });
       }
       if (prev) return out.push({ is: isFact(line) ? 'ok' : 'start' });
     }
@@ -778,7 +934,7 @@ function markAll(lines) {
       if (varsOf(r.r).size) {
         if (r.l[1] === DY) q.slope = r.r;
         base = line;
-        return sameExpr(d, r.r) ? say({ is: 'ok' }) : wrong('differentiate');
+        return sameExpr(d, r.r) ? say({ is: 'ok' }) : wrong('differentiate', undefined, { def: tree, want: d, got: r.r, v });
       }
       const k = value(r.r, {});
       if (!chained) return wrong('sum');
@@ -790,7 +946,7 @@ function markAll(lines) {
       const c = compare(turningPoint, line).is, side = [r.l, r.r].some(t => varsOf(t).size && sameExpr(t, q.slope));
       if (c === 'same' || side) { q.slope = null; prev = base = line; answersIn(); return say({ is: 'ok' }); }
       if (c === 'fewer') { q.slope = null; prev = base = line; answersIn(); return say({ is: 'note', kind: 'lost', v: q.def.v, lost: [] }); }
-      if ([r.l, r.r].some(t => t[0] === 'num' && t[1] === 0)) { q.slope = null; base = line; return wrong('other'); }
+      if ([r.l, r.r].some(t => t[0] === 'num' && t[1] === 0)) { const had = polyText(poly(q.slope, q.def.v) || [], q.def.v); q.slope = null; return wrong('other', undefined, { slope: had === '0' ? null : had }); }
       if (isAnswer(r)) { answersIn(); prev = line; return say({ is: 'start' }); } // "when x = 3"
       q.slope = null; prev = base = line;
       return say({ is: 'unsure' });
@@ -802,9 +958,9 @@ function markAll(lines) {
       return fits ? say({ is: 'ok' }) : wrong('sum');
     }
     if (r && one(base)?.l[1] === DY && r.l[0] === 'var' && r.l[1] !== DY && !q.def && varsOf(one(base).r).size === 1) { // dy/dx = 2x, so y = x² + c
-      const v = [...varsOf(one(base).r)][0], c = antiderivative(one(base).r, r.r, v);
+      const v = [...varsOf(one(base).r)][0], from = one(base).r, c = antiderivative(from, r.r, v);
       prev = base = line;
-      return c.is === 'different' ? wrong('integrate') : say(c.is === 'constant' ? { is: 'note', kind: 'constant' } : { is: c.is === 'same' ? 'ok' : 'unsure' });
+      return c.is === 'different' ? wrong('integrate', undefined, { want: from, got: diff(r.r, v), v }) : say(c.is === 'constant' ? { is: 'note', kind: 'constant' } : { is: c.is === 'same' ? 'ok' : 'unsure' });
     }
 
     // ---- two equations or more ----
@@ -812,7 +968,7 @@ function markAll(lines) {
     if (set) { // v = 5 + 2 × 3, then v = 11
       const w = written(r.r) || { v: value(r.r, {}), give: 1e-6 };
       prev = line;
-      return Math.abs(value(set.r, {}) - w.v) <= w.give && rest.every(x => relTrue(x, {})) ? say({ is: 'ok' }) : wrong('sum');
+      return Math.abs(value(set.r, {}) - w.v) <= w.give && rest.every(x => relTrue(x, {})) ? say({ is: 'ok' }) : wrong('sum', undefined, { set: q.given.find(g => one(g) === set)?.text.split('=').at(-1) });
     }
     if (q.system && line.alts) {
       const sols = solveAll(q.given);
@@ -821,7 +977,7 @@ function markAll(lines) {
       if (q.setup && isGiven(q, line, null) && !(yes === false && q.given.length >= union(q.first.vars, line.vars).size)) { q.given.push(line); prev = line; return say({ is: 'start' }); }
       if (yes === null) { prev = line; return say({ is: 'unsure' }); }
       if (wrongAt && prev.alts && compare(prev, line).is === 'same') { prev = line; return out.push({ is: 'carried' }); }
-      return wrong('system');
+      return wrong('system', undefined, { sols, given: q.given, prev });
     }
 
     const c = compare(base, line);
@@ -850,9 +1006,12 @@ function markAll(lines) {
     }
     if (c.is === 'more') {
       prev = line;
-      return say({ is: 'note', kind: 'extra' });
+      return say({ is: 'note', kind: 'extra', ...(asking === i && { why: because('extra', base, line) }) });
     }
-    if (c.kind) return wrong(c.kind);
+    if (c.kind) { // an integral
+      const f = base.expr, v = f && f[0] === 'int' ? f[2] : null;
+      return wrong(c.kind, undefined, v && line.expr ? { want: f[1], got: diff(line.expr, v), v } : {});
+    }
     const fix = briefly(`${base.text}|${line.text}|${text}`, () => findFix(base, line, tail ? text.slice(1) : text));
     if (line.alts && base.alts && !wrongAt) {
       if (isGiven(q, line, fix, base)) { q.given.push(line); q.system = true; prev = line; answersIn(); return say({ is: 'start' }); }
@@ -863,7 +1022,7 @@ function markAll(lines) {
     const cut = one(base), short = cut && isAnswer(cut) && cut.r[2] > 1 && cut.r[0] === 'num' && line.vars.size === 1 && one(line);
     if (short && switches(short, cut.l[1], {}).some(x => Math.abs(x - cut.r[1]) <= 10 ** -cut.r[2])) { prev = line; return say({ is: 'unsure' }); }
     q.setup = false;
-    wrong(kindOf(base, fix, line), fix && (tail ? '=' : '') + fix.text);
+    wrong(kindOf(base, fix, line), fix && (tail ? '=' : '') + fix.text, {}, fix);
   });
   return out;
 }
@@ -909,4 +1068,4 @@ function follows(a, b) {
   return !!p && !!q && p.vars.size > 0 && compare(p, q).is === 'same';
 }
 
-if (typeof module !== 'undefined') module.exports = { mark, review, follows, across };
+if (typeof module !== 'undefined') module.exports = { mark, review, follows, across, explain };

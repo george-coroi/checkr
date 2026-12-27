@@ -161,7 +161,7 @@ li input:focus { outline: 0; }
 .hazy .pen button { width: 44px; height: 44px; border-radius: 22px; font: 600 22px/1 var(--ui); color: var(--soft); }
 .wrong .pen, .wrong .say { color: var(--wrong); }
 .note .pen, .note .say, .soft .pen, .soft .say { color: var(--care); }
-.unsure .say, .unread .say { color: var(--soft); }
+.unsure .say, .unread .say, .aside .say { color: var(--soft); }
 /* The live check's "?", a little way after the writing so there is room to carry on */
 .query .pen button { position: absolute; z-index: 1; left: min(calc(55px + var(--end) + 20px), calc(100% - 48px)); display: grid; place-items: center; top: 10px; width: 44px; height: 44px; border-radius: 22px; font: 600 22px/1 var(--ui); color: var(--care); animation: appear .35s var(--ease); }
 .pen-mode .query:not(.typed) .pen button { top: 42px; } .pen-mode .query.typed .pen button { top: 122px; }
