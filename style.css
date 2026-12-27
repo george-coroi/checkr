@@ -3,7 +3,7 @@
 :root {
   color-scheme: light dark;
   --paper: light-dark(#fff, #1c1c1e); --text: light-dark(#1c1c1e, #f5f5f7); --soft: light-dark(#6a6a6f, #a1a1a8);
-  --rule: light-dark(#e8e8ed, #313135); --square: light-dark(#ededf2, #29292d);
+  --rule: light-dark(#e8e8ed, #313135); --square: light-dark(#dfe7f0, #2a2d33); --margin: light-dark(#e88f8f, #8a4b4b);
   --yellow: light-dark(#ffd02e, #f5c518); --pick: light-dark(#ffe27a, #6b5714); --caret: light-dark(#d79a00, #ffd02e);
   --ink: light-dark(#1c1c1e, #f5f5f7); --blue: light-dark(#0a63d8, #6cb0ff); --red: light-dark(#d1232f, #ff7f86); --green: light-dark(#1c8240, #69d98b);
   --right: var(--green); --wrong: light-dark(#c4202c, #ff8a90); --care: light-dark(#8a5b00, #f2c14e);
@@ -17,7 +17,7 @@
   --ease: cubic-bezier(.32, .72, 0, 1); --side: 330px; --left: 0px; --kb: 0px;
 }
 * { box-sizing: border-box; }
-html { scrollbar-color: light-dark(#c4c4c9, #55555b) transparent; scrollbar-width: thin; background: var(--paper); scroll-padding: 100px 0 160px; }
+html { isolation: isolate; scrollbar-color: light-dark(#c4c4c9, #55555b) transparent; scrollbar-width: thin; background: var(--paper); scroll-padding: 100px 0 160px; }
 body { margin: 0; min-height: 100dvh; color: var(--text); font: 16px/1.45 var(--ui); -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
 ::selection { background: color-mix(in srgb, var(--yellow) 55%, transparent); }
 [hidden] { display: none !important; }
@@ -52,7 +52,7 @@ aside {
 body:not(.side) aside { translate: calc(-100% - 24px) 0; visibility: hidden; }
 .aside-top { display: flex; align-items: center; }
 .brand { display: flex; align-items: center; gap: 9px; margin: 0 auto 0 10px; font: 700 20px/44px var(--ui); letter-spacing: -.02em; }
-.brand svg { width: 26px; height: 26px; stroke: #1c1c1e; stroke-width: 2.6; } .brand rect { fill: var(--yellow); stroke: none; }
+.brand svg { width: 26px; height: 26px; stroke: #1c1c1e; stroke-width: 2.6; } .brand rect { fill: var(--yellow); stroke: none; } .tick { fill: #1c1c1e; stroke: none; transform: translate(12px, 12px) scale(.74) translate(-12.4px, -12px); }
 #where-button { display: flex; align-items: center; gap: 4px; margin: 4px 0 0; padding: 4px 10px; min-height: 44px; border-radius: 14px; text-align: left; font: 700 28px/1.15 var(--ui); letter-spacing: -.02em; }
 #where { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #where-button svg { flex: none; color: var(--soft); }
@@ -132,42 +132,47 @@ body:not(.calc) #calc { scale: .4; opacity: 0; visibility: hidden; }
 /* ---------- the page ---------- */
 main { padding: calc(74px + env(safe-area-inset-top)) 0 calc(170px + env(safe-area-inset-bottom)) var(--left); transition: padding-left .4s var(--ease); }
 #when { margin: 0; text-align: center; color: var(--soft); font-size: 14px; }
-#title { display: block; width: calc(100% - 72px); margin: 6px 24px 10px 48px; padding: 4px 0; font: 700 30px/1.25 var(--ui); letter-spacing: -.02em; }
+#title { display: block; width: calc(100% - 92px); margin: 6px 24px 10px 68px; padding: 4px 0; font: 700 30px/1.25 var(--ui); letter-spacing: -.02em; }
 #title:focus { outline: 0; }
 #gone { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; margin: 0 24px 16px; padding: 10px 16px; border-radius: 20px; background: var(--fill); }
 #gone p { margin: 0 8px 0 0; }
 ol { list-style: none; margin: 0; padding: 0; touch-action: pan-y; }
-.squared ol { background-image: linear-gradient(var(--square) 1px, transparent 1px), linear-gradient(90deg, var(--square) 1px, transparent 1px); background-size: 32px 32px; min-height: 60dvh; }
-li { position: relative; display: grid; grid-template-columns: 48px minmax(0, 1fr); align-items: center; }
+/* A maths exercise book: squares to write in, and a margin for the marks */
+main { position: relative; z-index: 0; min-height: 100dvh; overflow: clip; }
+ol { position: relative; }
+ol::before { content: ""; position: absolute; z-index: -1; inset: -640px 0 -1600px; pointer-events: none; background: linear-gradient(var(--margin), var(--margin)) 55px 0 / 1px 100% no-repeat; }
+.squared ol::before { background: linear-gradient(var(--margin), var(--margin)) 55px 0 / 1px 100% no-repeat, linear-gradient(var(--square) 1px, transparent 1px) 0 -1px / 32px 32px, linear-gradient(90deg, var(--square) 1px, transparent 1px) 55px 0 / 32px 32px; }
+li { position: relative; display: grid; grid-template-columns: 55px minmax(0, 1fr); align-items: center; }
 .pen { height: 32px; display: grid; place-items: center; }
-.pen svg { stroke-width: 2.8; }
-.pen path { stroke-dasharray: 1; animation: draw .3s var(--ease); }
-@keyframes draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
-li input { width: 100%; height: 48px; padding: 0 12px 0 0; border-radius: 0; font: 22px var(--ui); letter-spacing: .005em; }
+.mark { width: 28px; height: 28px; fill: currentColor; stroke: none; }
+.pen > .mark { animation: draw .34s cubic-bezier(.3, .1, .3, 1); }
+@keyframes draw { from { clip-path: inset(-10% 100% -10% -10%); } to { clip-path: inset(-10%); } }
+li input { width: 100%; height: 64px; padding: 0 12px 0 13px; border-radius: 0; font: 22px var(--ui); letter-spacing: .005em; }
 li input:focus { outline: 0; }
-.say { grid-column: 2; padding: 2px 12px 10px 0; display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; }
-.say p { margin: 0; max-width: 62ch; } .say p:first-child { font-weight: 600; } .say p + p { flex: 0 0 100%; max-width: none; padding-right: max(0px, calc(100% - 62ch)); color: var(--text); }
+.say { grid-column: 2; padding: 0 12px 0 13px; display: flex; flex-wrap: wrap; gap: 0 12px; align-items: center; } /* every hint fills whole squares */
+.say p { margin: 0; max-width: 62ch; line-height: 32px; } .say p:first-child { font-weight: 600; } .say p + p { flex: 0 0 100%; max-width: none; padding-right: max(0px, calc(100% - 62ch)); color: var(--text); }
 .say:empty { display: none; }
-.say button { min-height: 44px; padding: 0 16px; border-radius: 22px; font-size: 15px; color: var(--text); background: var(--fill); }
-.ok .pen { color: var(--right); } .good .pen { color: var(--right); opacity: .45; } .good .pen svg { width: 20px; height: 20px; }
+.say button { min-height: 44px; margin: 10px 0; padding: 0 16px; border-radius: 22px; font-size: 15px; color: var(--text); background: light-dark(#ebebee, #38383d); }
+.ok .pen { color: var(--right); } .good .pen { color: var(--right); } .good .mark { width: 24px; height: 24px; opacity: .62; }
+.hazy .pen button { width: 44px; height: 44px; border-radius: 22px; font: 600 22px/1 var(--ui); color: var(--soft); }
 .wrong .pen, .wrong .say { color: var(--wrong); }
 .note .pen, .note .say { color: var(--care); }
 .unsure .say, .unread .say { color: var(--soft); }
 /* The live check's "?", a little way after the writing so there is room to carry on */
-.query .pen button { position: absolute; z-index: 1; left: min(calc(48px + var(--end) + 24px), calc(100% - 48px)); top: 2px; width: 44px; height: 44px; border-radius: 22px; font: 600 22px/1 var(--ui); color: var(--care); animation: appear .35s var(--ease); }
-.pen-mode .query:not(.typed) .pen button { top: 42px; } .pen-mode .query.typed .pen button { top: 128px; }
+.query .pen button { position: absolute; z-index: 1; left: min(calc(55px + var(--end) + 20px), calc(100% - 48px)); display: grid; place-items: center; top: 10px; width: 44px; height: 44px; border-radius: 22px; font: 600 22px/1 var(--ui); color: var(--care); animation: appear .35s var(--ease); }
+.pen-mode .query:not(.typed) .pen button { top: 42px; } .pen-mode .query.typed .pen button { top: 122px; }
 @keyframes appear { from { opacity: 0; } }
 .wrong input { text-decoration: underline wavy 1.5px var(--wrong); text-underline-offset: 6px; }
 
 .ink { display: none; height: 128px; }
 canvas { width: 100%; height: 100%; display: block; touch-action: pan-y; cursor: crosshair; -webkit-touch-callout: none; }
 .pen-mode .ink { display: block; grid-column: 2; position: relative; }
-.pen-mode .empty li:first-child .ink::before { content: "Write your first line here"; position: absolute; inset: 0; display: grid; align-items: center; font-size: 22px; color: var(--soft); pointer-events: none; }
-.pen-mode li { border-bottom: 1px solid var(--rule); }
-.pen-mode.squared li { border-color: transparent; }
+.pen-mode .empty li:first-child .ink::before { content: "Write your first line here"; position: absolute; inset: 0 0 0 13px; display: grid; align-items: center; font-size: 22px; color: var(--soft); pointer-events: none; }
+.pen-mode li { box-shadow: inset 0 -1px var(--rule); }
+.pen-mode.squared li { box-shadow: inset 0 -1px light-dark(#c3d1e1, #3d434d); }
 .pen-mode .pen { grid-row: 1; }
-.pen-mode li input { display: none; grid-column: 2; height: 44px; font-size: 17px; color: var(--soft); }
-.pen-mode.reading li input, .pen-mode li.typed input, .pen-mode :is(.unread, .wrong, .note) input { display: block; }
+.pen-mode li input { display: none; grid-column: 2; height: 32px; font-size: 17px; color: var(--soft); }
+.pen-mode.reading li input, .pen-mode li.typed input, .pen-mode :is(.unread, .wrong, .note, .shown) input { display: block; }
 .pen-mode.reading li.blank input { display: none; }
 .pen-mode li input:focus { color: var(--text); }
 
@@ -204,10 +209,13 @@ dialog h2 { font: 700 22px/1.25 var(--ui); letter-spacing: -.015em; margin: 0 0 
 dialog h3 { font: 600 17px/1.3 var(--ui); margin: 18px 0 2px; }
 dialog h2:focus { outline: 0; }
 .stuck { position: sticky; bottom: -22px; margin: 16px -22px -22px; padding: 14px 22px 22px; background: linear-gradient(transparent, light-dark(rgb(248 248 251), rgb(40 40 44)) 32%); }
-#welcome { max-width: 440px; padding: 34px 30px 26px; } #welcome h2 { margin: 16px 0 24px; text-align: center; font-size: 28px; }
-.logo { display: block; width: 64px; height: 64px; margin: 0 auto; stroke: #1c1c1e; stroke-width: 2.6; } .logo rect { fill: var(--yellow); stroke: none; }
-#welcome ul { display: grid; gap: 18px; margin: 0 0 28px; padding: 0; list-style: none; } #welcome li { display: flex; align-items: flex-start; gap: 16px; border: 0; } #welcome li svg { flex: none; width: 30px; height: 30px; color: var(--caret); }
-#welcome b { font-weight: 600; } #welcome li p { margin: 1px 0 0; }
+#welcome { width: min(460px, calc(100vw - 32px)); padding: 0 0 24px; overflow: hidden; } #welcome > :not(.demo) { margin-inline: 28px; }
+#welcome h2 { margin: 22px 28px 8px; font-size: 25px; line-height: 1.2; text-wrap: balance; } #welcome p { margin-bottom: 22px; }
+/* Real handwriting, written out and marked: the whole idea in five seconds */
+.demo { display: block; width: 100%; height: auto; stroke: none; background: linear-gradient(var(--margin), var(--margin)) 12.6% 0 / 1px 100% no-repeat, linear-gradient(var(--square) 1px, transparent 1px) 0 0 / 100% 15.385%, linear-gradient(90deg, var(--square) 1px, transparent 1px) 12.6% 0 / 8.42% 100%, var(--paper); border-bottom: 1px solid var(--rule); }
+.hand path { fill: none; stroke: var(--ink); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1 1.1; stroke-dashoffset: 1.05; animation: write var(--for) var(--at) linear forwards; }
+.demo .good, .demo .ask { opacity: 0; animation: land .3s var(--at) var(--ease) forwards; } .demo .good { fill: var(--right); } .demo .ask { fill: var(--care); }
+@keyframes write { to { stroke-dashoffset: 0; } } @keyframes land { from { opacity: 0; clip-path: inset(0 100% 0 0); } to { opacity: 1; clip-path: inset(0); } }
 .stack { display: grid; gap: 10px; } .stack .main, .stack .quiet { min-height: 50px; } .fine { margin: 14px 0 0; text-align: center; font-size: 14px; }
 #progress { display: block; width: 100%; height: 6px; margin-top: 12px; border: 0; border-radius: 3px; overflow: hidden; background: var(--fill); -webkit-appearance: none; appearance: none; }
 #progress::-webkit-progress-bar { background: transparent; } #progress::-webkit-progress-value { border-radius: 3px; background: var(--yellow); transition: width .3s var(--ease); }
@@ -230,5 +238,5 @@ dialog p { margin: 0 0 8px; color: var(--soft); }
   .main { padding: 0 16px; }
   .fabs { bottom: calc(88px + env(safe-area-inset-bottom) + var(--kb)); } #symbols { bottom: calc(212px + env(safe-area-inset-bottom) + var(--kb)); }
 }
-@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+@media (prefers-reduced-motion: reduce) { .hand path { stroke-dashoffset: 0; } .demo .good, .demo .ask { opacity: 1; } *, *::before, *::after { animation: none !important; transition: none !important; } }
 @media (prefers-reduced-transparency: reduce) { .glass { background: var(--paper); -webkit-backdrop-filter: none; backdrop-filter: none; } }

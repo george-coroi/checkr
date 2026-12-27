@@ -1,12 +1,19 @@
 const KEY = 'follow-through'; // the app's first name; changing it would lose saved pages
 const $ = id => document.getElementById(id);
 const page = $('lines');
-const ICON = {
-  ok: ['Correct', 'M4 13l5 6L20 5'],
-  wrong: ['Mistake', 'M6 6l12 12M18 6L6 18'],
-  good: ['Follows', 'M4 13l5 6L20 5'],
-  note: ['Take care', 'M12 4v10M12 19v.01'],
+// Marks are drawn as a pen draws them: a heavy landing, a light flick away, and no two quite the same
+const TICKS = [
+  'M3.6 12.9c1.9 1.3 3.5 3.2 4.7 5.5C11.1 12.3 15.3 7.1 21.6 3.1c.5-.3.9.2.5.6C16.7 8.9 12.7 14.5 9.7 21c-.4.9-1.5 1-2 .1-1.2-2.5-2.8-4.7-4.8-6.4-1-.9-.4-2.5.7-1.8z',
+  'M4.2 14.1c1.5.9 2.8 2.3 3.8 4C10.6 12.6 14.7 6.9 21 2.2c.5-.4 1 .1.6.6-5.2 5.6-8.9 11.5-11.9 17.9-.4.9-1.6.9-2 0-1-2-2.3-3.7-4.1-4.9-1.1-.8-.5-2.4.6-1.7z',
+  'M3.3 11.9c2 1.6 3.7 3.8 4.9 6.3C11.3 12.7 15.7 8 22 4.5c.5-.3.8.3.4.6-5.8 4.7-10 9.9-13.2 15.9-.5.8-1.5.8-1.9-.1C6.1 18.2 4.6 15.7 2.6 13.7c-.9-1-.3-2.5.7-1.8z',
+];
+const PEN = {
+  ok: i => ['Correct', TICKS[i % 3]], good: i => ['Follows', TICKS[i % 3]],
+  wrong: () => ['Mistake', 'M5.6 3.5c4.5 4.3 9 8.9 13.9 14.7.9 1.2-.7 2.8-1.9 1.7C12.7 15.2 8.2 10.8 3.7 6.3 2.2 4.9 4.2 2.2 5.6 3.5zM19.1 3.4c1-.7 1.9.4 1.1 1.2C15.2 9.6 11 14.7 7.1 20.3c-1.1 1.5-3.2 0-2.1-1.7C8.5 13.2 13.3 8.1 19.1 3.4z'],
+  note: () => ['Take care', 'M11.1 3.6c.1-1.2 2-1.1 2 .1.1 3.9-.2 7.5-.7 11-.1.8-1.2.7-1.2 0-.3-3.7-.4-7.3-.1-11.1zM11.8 18.2c1.7 0 1.7 2.6 0 2.6-1.6 0-1.6-2.6 0-2.6z'],
+  query: () => ['', 'M7.1 7.8C7.4 4.6 9.7 2.6 12.6 2.7c3.3.1 5.3 2.3 4.9 5-.3 2.1-1.7 3.2-3 4.3-1.2 1-1.8 1.9-1.8 3.6 0 .9-1.4.9-1.5 0-.2-2.4.7-3.7 2-4.9 1.3-1.2 2.2-1.9 2.4-3.3.2-1.7-1-3-3.1-3.1-2-.1-3.5 1.3-3.8 3.7-.1 1.1-1.7 1-1.6-.2zM11.7 18.6c1.7-.1 1.8 2.5.1 2.6-1.7.1-1.8-2.5-.1-2.6z'],
 };
+const mark_ = (is, i) => { const [name, d] = PEN[is](i); return `<svg class="mark" viewBox="0 0 24 24" ${name ? `role="img" aria-label="${name}"` : 'aria-hidden="true"'}><path d="${d}"/></svg>`; };
 const store = (k, v) => { try { localStorage.setItem(KEY + k, JSON.stringify(v)); } catch { toast('This page is too full to save'); } };
 const recall = (k, or) => { try { return JSON.parse(localStorage.getItem(KEY + k)) ?? or; } catch { return or; } };
 const el = (tag, text, click) => { const e = Object.assign(document.createElement(tag), { textContent: text }); if (click) e.onclick = click; return e; };
@@ -226,7 +233,10 @@ function inkPad(li) {
     for (const p of e.getCoalescedEvents?.().length ? e.getCoalescedEvents() : [e]) {
       const q = at(p);
       if (!s) rub(li, q);
-      else if (Math.hypot(q[0] - s.at(-1)[0], q[1] - s.at(-1)[1]) > 1) s.push(q);
+      else if (Math.hypot(q[0] - s.at(-1)[0], q[1] - s.at(-1)[1]) > 1) {
+        if (q[2] != null && s.at(-1)[2] != null) q[2] = Math.round((s.at(-1)[2] * 0.6 + q[2] * 0.4) * 100) / 100; // pressure jumps about; ink should not
+        s.push(q);
+      }
     }
     if (s && s.length > from) trace(context(li), s, from);
   });
@@ -346,6 +356,8 @@ function settled(li) {
   while (above && !above.querySelector('input').value) above = above.previousElementSibling;
   return [li, above].every(r => !r || (r !== busy && !r.pending && clear(r)));
 }
+// Finished, but too hard to read to say anything about
+const hazy = li => li !== busy && !li.pending && !!li.strokes.length && li.sure === false;
 // Where the writing on a line stops, so the "?" can sit just after it
 const ruler = document.createElement('canvas').getContext('2d');
 function endOf(li, box) {
@@ -355,14 +367,15 @@ function endOf(li, box) {
 }
 
 function refresh() {
-  const boxes = inputs(), lines = boxes.map(b => b.value), marks = across(review, lines), steps = checked ? [] : across(mark, lines), byPen = tool !== 'keyboard';
+  const boxes = inputs(), lines = boxes.map(b => b.value), marks = across(review, lines), steps = across(mark, lines), byPen = tool !== 'keyboard';
   keep(lines, rows().map(li => li.strokes));
   page.classList.toggle('empty', rows().every(blank));
   boxes.forEach((box, i) => {
     let m = marks[i];
-    const li = box.parentElement, slip = m.is === 'wrong' || m.is === 'note', good = !checked && !slip && (steps[i].is === 'ok' || steps[i].fact) && settled(li);
+    const li = box.parentElement, slip = m.is === 'wrong' || m.is === 'note', good = !slip && (steps[i].is === 'ok' || steps[i].fact) && (checked || settled(li));
     const ask = !checked && slip && settled(li), open = ask && li.asked === lines[i];
-    if (!checked && !open && (byPen || m.is !== 'unread' || box === document.activeElement)) m = { is: ask ? 'query' : good ? 'good' : m.is === 'blank' ? 'blank' : 'start' };
+    if (!checked && !open && (byPen || m.is !== 'unread' || box === document.activeElement)) m = { is: ask ? 'query' : good ? 'good' : m.is === 'blank' ? 'blank' : hazy(li) ? 'hazy' : 'start' };
+    else if (checked && good && m.is === 'start') m = { is: 'good' };
     const pen = li.firstElementChild, say = li.lastElementChild;
     // Marks stay put until their own line changes, so the page never jumps under the pen
     if (checked) li.marked = lines[i];
@@ -372,15 +385,20 @@ function refresh() {
     box.setAttribute('aria-invalid', m.is === 'wrong');
     box.placeholder = boxes.length > 1 ? '' : byPen ? '' : 'Type a question, like 3(x + 2) = 18';
     const typedOnly = !li.strokes.length && !!lines[i];
-    const sig = JSON.stringify([m, i, typedOnly, m.is === 'query' && endOf(li, box)]);
+    const sig = JSON.stringify([m, i, typedOnly, li.shown === lines[i], m.is === 'query' && endOf(li, box)]);
     if (li.dataset.sig === sig) return;
     li.dataset.sig = sig;
-    pen.innerHTML = ICON[m.is]
-      ? `<svg viewBox="0 0 24 24" role="img" aria-label="${ICON[m.is][0]}"><path pathLength="1" d="${ICON[m.is][1]}"/></svg>` : '';
-    li.className = m.is + (typedOnly ? ' typed' : '');
+    pen.innerHTML = PEN[m.is] && m.is !== 'query' ? mark_(m.is, i) : '';
+    li.className = m.is + (typedOnly ? ' typed' : '') + (li.shown === lines[i] && lines[i] ? ' shown' : '');
     say.replaceChildren();
+    if (m.is === 'hazy') {
+      const b = el('button', '…', () => { li.shown = box.value; refresh(); });
+      b.setAttribute('aria-label', `See what line ${i + 1} was read as`);
+      pen.append(b);
+    }
     if (m.is === 'query') {
-      const b = el('button', '?', () => { li.asked = box.value; refresh(); });
+      const b = el('button', '', () => { li.asked = box.value; refresh(); });
+      b.innerHTML = mark_('query', i);
       b.setAttribute('aria-label', `Look at line ${i + 1} again`);
       pen.append(b);
       li.style.setProperty('--end', `${endOf(li, box)}px`);
@@ -496,7 +514,7 @@ function showPage(n) {
   refresh(); buttons(); scrollTo(0, 0);
 }
 
-const squared = on => { document.body.classList.toggle('squared', on); $('grid-name').textContent = on ? 'Plain paper' : 'Squared paper'; store('-squared', on); };
+const squared = on => { document.body.classList.toggle('squared', on); $('grid-name').textContent = on ? 'Plain paper' : 'Squared paper'; store('-paper', on); };
 $('grid').onclick = () => { $('menu').hidePopover(); squared(!document.body.classList.contains('squared')); };
 $('maker-no').onclick = () => $('maker').close('');
 
@@ -508,7 +526,7 @@ view?.addEventListener('resize', lift); view?.addEventListener('scroll', lift);
 async function setUp() {
   side(roomy() && recall('-side', true));
   setTimeout(() => document.body.classList.add('ready'), 100); // nothing slides about while the app opens
-  squared(recall('-squared', false));
+  squared(recall('-paper', true)); // a new key: everyone starts on squares, like a maths book
   setTool(recall('-pen', matchMedia('(any-pointer: coarse)').matches) ? 'pen' : 'keyboard');
   buttons(); tally();
   calculator(recall('-calc-open', false));
