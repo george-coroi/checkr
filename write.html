@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>checkr writing sheet</title>
+<link rel="icon" href="icon.png">
+<link rel="stylesheet" href="style.css">
+<style>
+  body { min-height: 100dvh; display: grid; grid-template-rows: auto auto auto 1fr auto; gap: 14px; max-width: 1100px; margin: 0 auto; padding: calc(22px + env(safe-area-inset-top)) 24px calc(22px + env(safe-area-inset-bottom)); touch-action: none; }
+  header { display: flex; align-items: center; gap: 16px; } header .brand { margin: 0; } #count { margin-left: auto; color: var(--soft); font-variant-numeric: tabular-nums; }
+  #progress { margin: 0; }
+  #ask { margin: 4px 0 0; font: 600 34px/1.4 var(--ui); } #ask math { font-size: 1.1em; } #ask small { display: block; margin-top: 8px; font: 400 16px/1.4 var(--ui); color: var(--soft); }
+  #sheet { position: relative; min-height: 220px; border-radius: 24px; background: var(--paper); box-shadow: 0 0 0 1px var(--rule), var(--drop); overflow: hidden; }
+  #sheet canvas { position: absolute; inset: 0; touch-action: none; }
+  footer { display: flex; gap: 10px; } footer .main { margin-left: auto; min-width: 140px; }
+  #end { grid-row: 4; place-self: center; max-width: 460px; text-align: center; } #end h1 { font: 700 28px/1.25 var(--ui); letter-spacing: -.02em; margin: 0 0 8px; } #end p { color: var(--soft); margin: 0 0 20px; }
+</style>
+</head>
+<body class="ready">
+<header><span class="brand"><svg viewBox="0 0 24 24"><rect x="1" y="1" width="22" height="22" rx="6.5"/><path d="M6.5 12.8l3.7 3.9 7.3-9"/></svg>Writing sheet</span><span id="count" role="status"></span></header>
+<progress id="progress" value="0" aria-label="How far through"></progress>
+<section id="work" style="display:contents">
+  <h1 id="ask"></h1>
+  <div id="sheet"><canvas aria-label="Write here"></canvas></div>
+  <footer><button class="quiet" id="back">Back</button><button class="quiet" id="undo">Undo</button><button class="quiet" id="clear">Clear</button><button class="main" id="next">Next</button></footer>
+</section>
+<section id="end" hidden>
+  <h1>All done, thank you</h1>
+  <p>Your writing is only on this iPad. Save the file, then send it to your PC.</p>
+  <div class="stack"><button class="main" id="share">Save or send the file</button><button class="quiet" id="again">Go back and change something</button></div>
+</section>
+<script src="write.js"></script>
+</body>
+</html>
