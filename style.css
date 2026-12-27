@@ -149,7 +149,7 @@ li input:focus { outline: 0; }
 .say p { margin: 0; max-width: 62ch; } .say p:first-child { font-weight: 600; } .say p + p { flex: 0 0 100%; max-width: none; padding-right: max(0px, calc(100% - 62ch)); color: var(--text); }
 .say:empty { display: none; }
 .say button { min-height: 44px; padding: 0 16px; border-radius: 22px; font-size: 15px; color: var(--text); background: var(--fill); }
-.ok .pen { color: var(--right); }
+.ok .pen { color: var(--right); } .good .pen { color: var(--right); opacity: .45; } .good .pen svg { width: 20px; height: 20px; }
 .wrong .pen, .wrong .say { color: var(--wrong); }
 .note .pen, .note .say { color: var(--care); }
 .unsure .say, .unread .say { color: var(--soft); }

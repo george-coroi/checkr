@@ -4,6 +4,7 @@ const page = $('lines');
 const ICON = {
   ok: ['Correct', 'M4 13l5 6L20 5'],
   wrong: ['Mistake', 'M6 6l12 12M18 6L6 18'],
+  good: ['Follows', 'M4 13l5 6L20 5'],
   note: ['Take care', 'M12 4v10M12 19v.01'],
 };
 const store = (k, v) => { try { localStorage.setItem(KEY + k, JSON.stringify(v)); } catch { toast('This page is too full to save'); } };
@@ -156,7 +157,7 @@ function draw(li) {
 
 function reading(li) {
   const above = li.previousElementSibling?.querySelector('input').value;
-  const got = readLine(net, li.strokes, above?.includes('∫') ? letters + 'c' : letters, isMaths, above ? t => follows(above, t) : null);
+  const got = readLine(net, li.strokes, letters + (above ? [...lettersIn(above)].join('') + (above.includes('∫') ? 'c' : '') : ''), isMaths, above ? t => follows(above, t) : null);
   return { ...got, text: finish(got.text
     .replace(/\(\((\d+|[a-z])\)\//g, '($1/').replace(/\/\((\d+|[a-z])\)\)/g, '/$1)') // ((3)/(7)) reads better as 3/7
     .replace(/(^|=)\(([\da-z]+\/[\da-z]+)\)(?=$|=)/g, '$1$2')
@@ -324,9 +325,9 @@ function tally() {
 
 // ---------- the live check ----------
 
-// While you work, a line that does not follow gets a quiet "?" and nothing else. It waits until you have
+// While you work, a line that follows gets a faint tick, and one that does not gets a quiet "?". It waits until you have
 // moved on or paused, and stays silent about handwriting it is not sure it read properly.
-const PAUSE = 3000;
+const PAUSE = 1400;
 let busy = null, settle;
 function edited(li = null) {
   checked = false; busy = li; clearTimeout(settle);
@@ -339,8 +340,8 @@ function clear(li) {
   if (li.sure === undefined) { const got = reading(li); li.sure = got.sure || got.text !== li.querySelector('input').value; } // corrected by hand
   return li.sure;
 }
-function queries(li, m) {
-  if (m.is !== 'wrong' && m.is !== 'note') return false;
+// Has it been read for certain, along with the line it follows, and are both finished?
+function settled(li) {
   let above = li.previousElementSibling;
   while (above && !above.querySelector('input').value) above = above.previousElementSibling;
   return [li, above].every(r => !r || (r !== busy && !r.pending && clear(r)));
@@ -354,13 +355,14 @@ function endOf(li, box) {
 }
 
 function refresh() {
-  const boxes = inputs(), lines = boxes.map(b => b.value), marks = review(lines), byPen = tool !== 'keyboard';
+  const boxes = inputs(), lines = boxes.map(b => b.value), marks = across(review, lines), steps = checked ? [] : across(mark, lines), byPen = tool !== 'keyboard';
   keep(lines, rows().map(li => li.strokes));
   page.classList.toggle('empty', rows().every(blank));
   boxes.forEach((box, i) => {
     let m = marks[i];
-    const li = box.parentElement, ask = !checked && queries(li, m), open = ask && li.asked === lines[i];
-    if (!checked && !open && (byPen || m.is !== 'unread' || box === document.activeElement)) m = { is: ask ? 'query' : m.is === 'blank' ? 'blank' : 'start' };
+    const li = box.parentElement, slip = m.is === 'wrong' || m.is === 'note', good = !checked && !slip && (steps[i].is === 'ok' || steps[i].fact) && settled(li);
+    const ask = !checked && slip && settled(li), open = ask && li.asked === lines[i];
+    if (!checked && !open && (byPen || m.is !== 'unread' || box === document.activeElement)) m = { is: ask ? 'query' : good ? 'good' : m.is === 'blank' ? 'blank' : 'start' };
     const pen = li.firstElementChild, say = li.lastElementChild;
     // Marks stay put until their own line changes, so the page never jumps under the pen
     if (checked) li.marked = lines[i];

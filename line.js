@@ -157,7 +157,7 @@ function written_(net, ids) {
 // ---------- one line, read ----------
 
 const NEVER = /[A-Z_[\]!%:'ΣΔ∞αβλμ|]/; // things the checker has no use for by hand
-const RARE = 3;     // how unlikely a letter is that has not been used on this device: an s is usually a 5
+const RARE = 4.5;     // how unlikely a letter is that has not been used on this device: an s is usually a 5
 const TRUST = 2.5;    // a reading this close behind wins if it agrees with the line above
 const SURE = 2.2;     // the lead a reading needs before the live check speaks up about it
 const lettersIn = s => new Set(s.replace(/sin|cos|tan|log|ln|d[xy]\)?\/\(?dx|∫|dx/g, '').match(/[a-z]/g) || []);

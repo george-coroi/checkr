@@ -756,7 +756,7 @@ function markAll(lines) {
     const first = !prev;
     if (first) {
       start();
-      return out.push({ is: 'start' });
+      return out.push({ is: 'start', fact: !!line.alts && !line.vars.size }); // sin(90) = 1 is right all by itself
     }
 
     const lengthy = l => /^[^=]*=/.test(l.text) && l.vars.size === 1 && (l.text.match(/\d\s*\^\s*\(?2/g) || []).length > 1 && /[a-z]\s*\^\s*\(?2/i.test(l.text);
@@ -878,9 +878,22 @@ function review(lines) {
       // "x = 2" and "x = 3" may sit on separate lines
       const others = lines.slice(a, z).map(tryParse).filter(p => p?.alts?.every(r => r[0].l[0] === 'var' && !varsOf(r[0].r).size));
       out[z] = last.lost.every(x => others.some(p => holds(p, { [last.v]: x }))) ? { is: 'ok' } : { is: 'note', kind: 'lost' };
-    } else if (z > a && ['ok', 'note', 'unsure'].includes(last.is)) out[z] = { is: last.is, kind: last.kind };
+    } else if (z === a && last.fact) out[z] = { is: 'ok' };
+    else if (z > a && ['ok', 'note', 'unsure'].includes(last.is)) out[z] = { is: last.is, kind: last.kind };
     a = b;
   }
+  return out;
+}
+
+// Some people leave an empty line between steps. If working carries on across a gap anywhere, single gaps are not new questions
+function bridge(lines) {
+  const gap = i => i > 1 && lines[i] && !lines[i - 1] && lines[i - 2];
+  return lines.some((l, i) => gap(i) && follows(lines[i - 2], l)) ? lines.map((l, i) => i).filter(i => lines[i] || !(lines[i - 1] && lines[i + 1])) : lines.map((l, i) => i);
+}
+// Runs mark or review with those gaps closed up
+function across(check, lines) {
+  const keep = bridge(lines), got = check(keep.map(i => lines[i])), out = lines.map(() => ({ is: 'blank' }));
+  keep.forEach((i, n) => { out[i] = got[n]; });
   return out;
 }
 
@@ -890,4 +903,4 @@ function follows(a, b) {
   return !!p && !!q && p.vars.size > 0 && compare(p, q).is === 'same';
 }
 
-if (typeof module !== 'undefined') module.exports = { mark, review, follows };
+if (typeof module !== 'undefined') module.exports = { mark, review, follows, across };
