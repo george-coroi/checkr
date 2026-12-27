@@ -49,7 +49,7 @@ t(['x²=5x', 'x=5'], 'start note');
 t(['x²+6x+9=0', '(x+3)²=0', 'x=-3'], 'start ok ok');
 t(['x²+4x-1=0', '(x+2)²-5=0', 'x=-2±√5'], 'start ok ok');
 t(['2x²+3x-1=0', 'x=(-3±√(9+8))/4', 'x=0.28 or x=-1.78'], 'start ok ok');
-t(['√(x+3)=x-3', 'x+3=x²-6x+9', 'x=1 or x=6', 'x=6'], 'start note note ok');
+t(['√(x+3)=x-3', 'x+3=x²-6x+9', 'x=1 or x=6', 'x=6'], 'start ok note ok'); // squaring is fine; keeping the extra answer is not
 t(['x³-6x²+11x-6=0', 'x=1 or x=2 or x=3'], 'start ok');
 t(['1/x + 1/(x+1) = 1', 'x+1+x=x(x+1)', 'x²-x-1=0'], 'start ok ok');
 // inequalities

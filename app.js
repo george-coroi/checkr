@@ -164,8 +164,11 @@ function draw(li) {
 }
 
 function reading(li) {
-  const above = li.previousElementSibling?.querySelector('input').value;
-  const got = readLine(net(), li.strokes, letters + (above ? [...lettersIn(above)].join('') + (above.includes('∫') ? 'c' : '') : ''), isMaths, above ? t => follows(above, t) : null);
+  // The lines above say which letters are in play, and what this one is likely to say
+  const before = [];
+  for (let up = li.previousElementSibling, gap = 0; up && gap < 2; up = up.previousElementSibling) { const t = up.querySelector('input').value; if (t) { before.push(t); gap = 0; } else gap++; }
+  const above = before[0], used = before.flatMap(t => [...lettersIn(t), ...(t.includes('∫') ? 'c' : '')]).join('');
+  const got = readLine(net(), li.strokes, letters + used, isMaths, t => (!!above && follows(above, t, true)) || isTrue(t));
   return { ...got, text: finish(got.text
     .replace(/\(\((\d+|[a-z])\)\//g, '($1/').replace(/\/\((\d+|[a-z])\)\)/g, '/$1)') // ((3)/(7)) reads better as 3/7
     .replace(/(^|=)\(([\da-z]+\/[\da-z]+)\)(?=$|=)/g, '$1$2')
@@ -306,8 +309,16 @@ const HELP = {
   integrate: ['integrating', 'Differentiate your answer. Do you get back to the start?', 'Add one to the power, then divide by the new power. 6a² becomes 6a³/3, which is 2a³.'],
   constant: ['forgetting + c', 'Something is missing at the end.', 'Any number disappears when you differentiate, so going backwards you add + c.'],
   other: ['other steps', 'Try one number in this line and the line above. They should agree.', 'Every line should say the same thing as the one before it, just written differently.'],
+  order: ['the order of operations', 'Look at what you worked out first.', 'Brackets, then powers, then × and ÷, then + and −. In 2 + 3 × 4, the 3 × 4 comes first, so it is 14.'],
+  negative: ['negative numbers', 'Look at the minus signs.', 'Two negatives multiply to make a positive: −3 × −2 is 6. Taking away a negative adds: 5 − (−2) is 7.'],
+  decimal: ['decimal points', 'Look at where the decimal point goes.', 'Work out roughly how big it should be. 0.3 × 5 is less than half of 5, so it is 1.5, not 15 or 0.15.'],
+  percent: ['percentages', 'Look at the percentage.', 'Per cent means out of 100, so 35% is 35/100, which is 0.35.'],
+  terms: ['like terms', 'Look at which terms you put together.', '4a + 3a is 7a, because both are in a. 4a + 3 and 4a + 3b cannot be put together.'],
+  undo: ['undoing steps', 'What has been done to the letter, and what undoes it?', 'Undo + with −, and × with ÷, on both sides. In 4a + 1 = 21, take off 1 to get 4a = 20, then divide by 4.'],
+  root: ['roots', 'Look at the root.', '√(a × b) is √a × √b, so √45 is √9 × √5, which is 3√5. It does not work with + or −.'],
+  cancel: ['cancelling', 'Look at what you cancelled.', 'You can only cancel what multiplies the whole top and the whole bottom. In (a + 6)/6, the 6 does not cancel.'],
   separate: [null, 'Is this a new equation? Leave a space before it.', null],
-  lost: ['missing answers', 'Could there be another answer?', 'Squares usually have two answers: a² = 49 gives 7 and −7. Dividing by a letter can also lose the answer 0.'],
+  lost: ['missing answers', 'Could there be another answer?', 'Squares usually have two answers: a² = 49 gives 7 and −7. If it is a length, the positive one is enough. Dividing by a letter can also lose the answer 0.'],
   extra: ['extra answers', 'Put each answer back into your first line.', 'Squaring both sides can bring in answers that do not fit the start.'],
 };
 let checked = false, slips = recall('-slips', []); // [{kind, key}]
@@ -384,9 +395,9 @@ function refresh() {
   page.classList.toggle('empty', rows().every(blank));
   boxes.forEach((box, i) => {
     let m = marks[i];
-    const li = box.parentElement, slip = m.is === 'wrong' || m.is === 'note', good = !slip && (steps[i].is === 'ok' || steps[i].fact) && (checked || settled(li));
+    const li = box.parentElement, slip = (m.is === 'wrong' || m.is === 'note') && (checked || !m.maybe), good = !slip && (steps[i].is === 'ok' || steps[i].fact) && (checked || settled(li));
     const ask = !checked && slip && settled(li), open = ask && li.asked === lines[i];
-    if (!checked && !open && (byPen || m.is !== 'unread' || box === document.activeElement)) m = { is: ask ? 'query' : good ? 'good' : m.is === 'blank' ? 'blank' : hazy(li) ? 'hazy' : 'start' };
+    if (!checked && !open && (byPen || m.is !== 'unread' || m.maybe || box === document.activeElement)) m = { is: ask ? 'query' : good ? 'good' : m.is === 'blank' ? 'blank' : hazy(li) ? 'hazy' : 'start' };
     else if (checked && good && m.is === 'start') m = { is: 'good' };
     if (li.aside && li.strokes.length && !lines[i]) m = { is: checked ? 'aside' : 'blank' };
     if (open) m = { ...m, soft: true }; // a nudge, not a verdict: the cross waits for Check
