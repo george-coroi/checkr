@@ -120,7 +120,8 @@ addEventListener('touchcancel', () => { tap = null; }, { passive: true });
 
 // ---------- pen ----------
 
-const net = loadReader(READER);
+let reader = null; // it takes most of a second to unpack, so the page comes first
+const net = () => reader ??= loadReader(READER);
 let letters = recall('-letters', 'xy'); // the letters you use; others are taken to be numbers unless it is sure
 const isMaths = s => { try { parse(s); return true; } catch { return false; } };
 let penSeen = recall('-pencil', false), live = null; // live: the stroke or rub-out in progress
@@ -164,7 +165,7 @@ function draw(li) {
 
 function reading(li) {
   const above = li.previousElementSibling?.querySelector('input').value;
-  const got = readLine(net, li.strokes, letters + (above ? [...lettersIn(above)].join('') + (above.includes('∫') ? 'c' : '') : ''), isMaths, above ? t => follows(above, t) : null);
+  const got = readLine(net(), li.strokes, letters + (above ? [...lettersIn(above)].join('') + (above.includes('∫') ? 'c' : '') : ''), isMaths, above ? t => follows(above, t) : null);
   return { ...got, text: finish(got.text
     .replace(/\(\((\d+|[a-z])\)\//g, '($1/').replace(/\/\((\d+|[a-z])\)\)/g, '/$1)') // ((3)/(7)) reads better as 3/7
     .replace(/(^|=)\(([\da-z]+\/[\da-z]+)\)(?=$|=)/g, '$1$2')
@@ -542,6 +543,7 @@ async function setUp() {
   buttons(); tally();
   calculator(recall('-calc-open', false));
   try { await start(); } catch (e) { console.error(e); if (!note) newNote(); toast('Could not open your notes. Close checkr and try again'); }
+  setTimeout(net, 300);
   if (!recall('-welcome', false) && notes.every(isEmpty)) $('welcome').showModal();
   if (location.protocol === 'https:') navigator.serviceWorker?.register('sw.js');
 }

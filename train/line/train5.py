@@ -5,7 +5,7 @@ if GPU: sys.argv.remove('--gpu')
 os.environ['HIP_VISIBLE_DEVICES']='1' if GPU else '-1'
 import guard;guard.on(9.) # if this ever takes too much memory, this program stops and nothing else does
 import torch,numpy as np,time,sys,json,math,argparse
-from net import *; from ink import *
+from net2 import *; from ink2 import *
 A=argparse.ArgumentParser();[A.add_argument('--'+k,type=t,default=v) for k,t,v in [('d',int,192),('L',int,7),('h',int,6),('steps',int,12000),('bs',int,160),('lr',float,8e-4),('out',str,'m.pt'),('init',str,''),('drop',float,.1),('rest',float,8),('every',int,1000),('mix',str,'train:1,synthetic:0.35,gcse:0.7,symbols:0.05')]];a=A.parse_args()
 dev='cuda' if GPU else 'cpu';torch.set_num_threads(2 if GPU else 5)
 if GPU:
@@ -88,7 +88,7 @@ if __name__=='__main__':
     net=Net(a.d,a.L,a.h,a.drop).to(dev)
     if a.init: net.load_state_dict(torch.load(a.init)['w'])
     print('parameters',sum(p.numel() for p in net.parameters()),flush=True)
-    D=[(Set(k+'.npz'),float(w)) for k,w in (x.split(':') for x in a.mix.split(','))];V=Set('valid.npz');X={k:Exam(f'exam_{k}.json') for k in('crohme','uji','messy')}
+    D=[(Set(k+'.npz'),float(w)) for k,w in (x.split(':') for x in a.mix.split(','))];V=Set('valid2.npz');X={k:Exam(f'exam_{k}.json') for k in('crohme','uji','messy')}
     pr=np.array([d.N*w for d,w in D]);pr/=pr.sum();print('lines',[d.N for d,_ in D],'mix',pr.round(2),flush=True)
     dec=[p for n,p in net.named_parameters() if p.ndim>1];nod=[p for n,p in net.named_parameters() if p.ndim<2]
     opt=torch.optim.AdamW([{'params':dec,'weight_decay':.02},{'params':nod,'weight_decay':0}],lr=a.lr,betas=(.9,.98));ema={k:v.clone() for k,v in net.state_dict().items()}

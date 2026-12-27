@@ -20,7 +20,20 @@ function loadReader(m) {
     const row = n / scale.length, wide = Math.ceil(row / 4) * 4;
     scale.forEach((k, r) => { for (let i = 0; i < row; i++) f[at[name] / 4 + r * wide + i] = ((bytes[from++] << 24) >> 24) * k; });
   }
-  return { tokens: m.tokens, d: m.d, L: m.L, h: m.h, at, f, core, free: size };
+  return { tokens: m.tokens, d: m.d, L: m.L, h: m.h, at, f, core, free: size, habits: m.habits && habitsOf(m.habits) };
+}
+
+// How often each symbol follows the few before it, in 90,000 real expressions: [runs of 1 symbol, runs of 2, ...]
+const habitsOf = lists => lists.map(([keys, odds], i) => new Map(Array.from(odds, (c, j) => [keys.slice(j * (i + 1), (j + 1) * (i + 1)), -(c.charCodeAt(0) - 40) / 10])));
+function usual(habits, line) { // the log of how usual a line of maths is
+  const s = `$$$$${line}$`;
+  let total = 0;
+  for (let i = 4; i < s.length; i++) {
+    let odds = -9.9;
+    for (let n = 5, less = 0; n > 0; n--, less -= 0.9) { const p = habits[n - 1].get(s.slice(i - n + 1, i + 1)); if (p !== undefined) { odds = p + less; break; } }
+    total += odds;
+  }
+  return total;
 }
 
 // ---------- ink into pieces ----------
@@ -158,7 +171,10 @@ function written_(net, ids) {
 
 const NEVER = /[A-Z_[\]!%:'ΣΔ∞αβλμ¤]/; // things the checker has no use for by hand
 const SPECK = 9;     // pixels
-const RARE = 4.5;     // how unlikely a letter is that has not been used on this device: an s is usually a 5
+const RARE = 3.5;     // how unlikely a letter is that has not been used on this device: an s is usually a 5
+const DOUBT_K = 6.5;  // a scruffy x is easily taken for a k, and x is far commoner
+const USUAL = 0.25;   // how much it counts that a reading looks like maths people really write
+const LENGTH = 0.35;  // makes up for longer lines always being less likely
 const TRUST = 2.5;    // a reading this close behind wins if it agrees with the line above
 const SURE = 2.2;     // the lead a reading needs before the live check speaks up about it
 const lettersIn = s => new Set(s.replace(/sin|cos|tan|log|ln|d[xy]\)?\/\(?dx|∫|dx/g, '').match(/[a-z]/g) || []);
@@ -174,10 +190,12 @@ function readLine(net, strokes, known, valid, fits) {
 function choose(net, y, T, known, valid, fits) {
   const allow = net.allow ??= net.tokens.map(c => !NEVER.test(c));
   const seen = new Map();
-  for (const { ids, score } of readings(net, y, T, allow, 20)) {
+  for (const { ids, score } of readings(net, y, T, allow, 24)) {
     const text = written_(net, ids).replace(/([\d)])x(?=\d)/g, '$1×').replace(/·/g, '×').replace(/([\d)])\.(?=[a-z])/g, '$1, ');
-    const odd = [...lettersIn(text)].filter(c => !known.includes(c)).length;
-    if (!seen.has(text)) seen.set(text, score - RARE * odd);
+    const odd = [...lettersIn(text)].filter(c => !known.includes(c)).reduce((sum, c) => sum + (c === 'k' ? DOUBT_K : RARE), 0);
+    if (seen.has(text)) continue;
+    const habit = net.habits ? USUAL * usual(net.habits, ids.map(i => net.tokens[i] === '·' ? '×' : net.tokens[i]).join('')) + LENGTH * ids.length : 0;
+    seen.set(text, score + habit - odd);
   }
   const all = [...seen].sort((a, b) => b[1] - a[1]), good = all.filter(([t]) => valid(t));
   if (!good.length) return { text: all[0]?.[0] ?? '', sure: undefined };
