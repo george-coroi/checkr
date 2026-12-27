@@ -156,13 +156,13 @@ li input:focus { outline: 0; }
 .ok .pen { color: var(--right); } .good .pen { color: var(--right); } .good .mark { width: 24px; height: 24px; opacity: .62; }
 .hazy .pen button { width: 44px; height: 44px; border-radius: 22px; font: 600 22px/1 var(--ui); color: var(--soft); }
 .wrong .pen, .wrong .say { color: var(--wrong); }
-.note .pen, .note .say { color: var(--care); }
+.note .pen, .note .say, .soft .pen, .soft .say { color: var(--care); }
 .unsure .say, .unread .say { color: var(--soft); }
 /* The live check's "?", a little way after the writing so there is room to carry on */
 .query .pen button { position: absolute; z-index: 1; left: min(calc(55px + var(--end) + 20px), calc(100% - 48px)); display: grid; place-items: center; top: 10px; width: 44px; height: 44px; border-radius: 22px; font: 600 22px/1 var(--ui); color: var(--care); animation: appear .35s var(--ease); }
 .pen-mode .query:not(.typed) .pen button { top: 42px; } .pen-mode .query.typed .pen button { top: 122px; }
 @keyframes appear { from { opacity: 0; } }
-.wrong input { text-decoration: underline wavy 1.5px var(--wrong); text-underline-offset: 6px; }
+.wrong:not(.soft) input { text-decoration: underline wavy 1.5px var(--wrong); text-underline-offset: 6px; }
 
 .ink { display: none; height: 128px; }
 canvas { width: 100%; height: 100%; display: block; touch-action: pan-y; cursor: crosshair; -webkit-touch-callout: none; }

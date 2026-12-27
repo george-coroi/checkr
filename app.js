@@ -310,6 +310,9 @@ const HELP = {
 };
 let checked = false, slips = recall('-slips', []); // [{kind, key}]
 
+// Hints open downwards, so make sure they are not behind the tools
+const inView = li => li.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+
 function nudge(li, m, key) {
   const [, where, why] = HELP[m.kind], say = li.lastElementChild;
   say.append(el('p', m.is === 'note' ? 'Check your answer again.' : 'Check this line again.'));
@@ -317,7 +320,8 @@ function nudge(li, m, key) {
     more.before(el('p', where));
     if (!why) return more.remove();
     more.textContent = 'Why?';
-    more.onclick = () => { more.before(el('p', why)); more.remove(); };
+    more.onclick = () => { more.before(el('p', why)); more.remove(); inView(li); };
+    inView(li);
   });
   say.append(more);
   if (li.strokes.length) say.append(el('button', 'You misread it', () => {
@@ -376,6 +380,7 @@ function refresh() {
     const ask = !checked && slip && settled(li), open = ask && li.asked === lines[i];
     if (!checked && !open && (byPen || m.is !== 'unread' || box === document.activeElement)) m = { is: ask ? 'query' : good ? 'good' : m.is === 'blank' ? 'blank' : hazy(li) ? 'hazy' : 'start' };
     else if (checked && good && m.is === 'start') m = { is: 'good' };
+    if (open) m = { ...m, soft: true }; // a nudge, not a verdict: the cross waits for Check
     const pen = li.firstElementChild, say = li.lastElementChild;
     // Marks stay put until their own line changes, so the page never jumps under the pen
     if (checked) li.marked = lines[i];
@@ -388,16 +393,16 @@ function refresh() {
     const sig = JSON.stringify([m, i, typedOnly, li.shown === lines[i], m.is === 'query' && endOf(li, box)]);
     if (li.dataset.sig === sig) return;
     li.dataset.sig = sig;
-    pen.innerHTML = PEN[m.is] && m.is !== 'query' ? mark_(m.is, i) : '';
-    li.className = m.is + (typedOnly ? ' typed' : '') + (li.shown === lines[i] && lines[i] ? ' shown' : '');
+    pen.innerHTML = m.soft ? mark_('query', i) : PEN[m.is] && m.is !== 'query' ? mark_(m.is, i) : '';
+    li.className = m.is + (typedOnly ? ' typed' : '') + (m.soft ? ' soft' : '') + (li.shown === lines[i] && lines[i] ? ' shown' : '');
     say.replaceChildren();
     if (m.is === 'hazy') {
-      const b = el('button', '…', () => { li.shown = box.value; refresh(); });
+      const b = el('button', '…', () => { li.shown = box.value; refresh(); inView(li); });
       b.setAttribute('aria-label', `See what line ${i + 1} was read as`);
       pen.append(b);
     }
     if (m.is === 'query') {
-      const b = el('button', '', () => { li.asked = box.value; refresh(); });
+      const b = el('button', '', () => { li.asked = box.value; refresh(); inView(li); });
       b.innerHTML = mark_('query', i);
       b.setAttribute('aria-label', `Look at line ${i + 1} again`);
       pen.append(b);
