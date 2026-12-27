@@ -157,6 +157,7 @@ function written_(net, ids) {
 // ---------- one line, read ----------
 
 const NEVER = /[A-Z_[\]!%:'ΣΔ∞αβλμ¤]/; // things the checker has no use for by hand
+const SPECK = 9;     // pixels
 const RARE = 4.5;     // how unlikely a letter is that has not been used on this device: an s is usually a 5
 const TRUST = 2.5;    // a reading this close behind wins if it agrees with the line above
 const SURE = 2.2;     // the lead a reading needs before the live check speaks up about it
@@ -164,7 +165,9 @@ const lettersIn = s => new Set(s.replace(/sin|cos|tan|log|ln|d[xy]\)?\/\(?dx|∫
 // net: the reader. known: letters used before, like 'xy'. valid(text): is it maths? fits(text): does it follow the line above?
 function readLine(net, strokes, known, valid, fits) {
   strokes = strokes.filter(s => s.length);
-  if (!strokes.length) return { text: '', sure: true };
+  // A speck is a slip of the hand or the edge of a palm, not a line of maths
+  const xs = strokes.flat().map(p => p[0]), ys = strokes.flat().map(p => p[1]);
+  if (!strokes.length || Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) < SPECK) return { text: '', sure: true };
   const { out } = pieces(strokes);
   return choose(net, look(net, out), out.length, known, valid, fits);
 }

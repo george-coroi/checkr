@@ -393,9 +393,15 @@ function refresh() {
     const sig = JSON.stringify([m, i, typedOnly, li.shown === lines[i], m.is === 'query' && endOf(li, box)]);
     if (li.dataset.sig === sig) return;
     li.dataset.sig = sig;
+    const seeIt = (m.is === 'good' || m.is === 'ok') && li.strokes.length; // tap a tick to see what was read
     pen.innerHTML = m.soft ? mark_('query', i) : PEN[m.is] && m.is !== 'query' ? mark_(m.is, i) : '';
     li.className = m.is + (typedOnly ? ' typed' : '') + (m.soft ? ' soft' : '') + (li.shown === lines[i] && lines[i] ? ' shown' : '');
     say.replaceChildren();
+    if (seeIt) {
+      const b = el('button', '', () => { li.shown = li.shown === box.value ? undefined : box.value; refresh(); });
+      b.setAttribute('aria-label', `${m.is === 'ok' ? 'Correct' : 'Follows'}. See what line ${i + 1} was read as`);
+      b.append(pen.firstElementChild); pen.append(b);
+    }
     if (m.is === 'hazy') {
       const b = el('button', '…', () => { li.shown = box.value; refresh(); inView(li); });
       b.setAttribute('aria-label', `See what line ${i + 1} was read as`);

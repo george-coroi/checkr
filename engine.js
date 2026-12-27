@@ -702,6 +702,11 @@ function mark(lines) {
   const was = about;
   try { return markAll(lines); } finally { about = was; }
 }
+// A tick has to be earned: by a step that changes something, not by a stray mark, a copied line or 3 = 3
+const bare = l => l.text.replace(/\s/g, '');
+const doesSums = l => /[-+*/^(√%]|sqrt|sin|cos|tan|log|ln/.test(bare(l).replace(/^-/, ''));
+const earned = (from, to) => bare(from) !== bare(to) && (!!to.alts || doesSums(from) || doesSums(to));
+const isFact = l => !!l.alts && !l.vars.size && doesSums(l) && l.alts.every(alt => alt.every(r => JSON.stringify(r.l) !== JSON.stringify(r.r)));
 function markAll(lines) {
   const out = [];
   let prev = null, base = null, wrongAt = 0, q = null, loose = false;
@@ -751,12 +756,12 @@ function markAll(lines) {
         const f = briefly(text, () => repair(text, p => p.alts && !p.vars.size && holds(p, {}), lineHoles(line)));
         return out.push({ is: 'wrong', kind: 'sum', fix: /[-+*×÷/]/.test(text) ? f?.text : undefined });
       }
-      if (prev) return out.push({ is: 'ok' });
+      if (prev) return out.push({ is: isFact(line) ? 'ok' : 'start' });
     }
     const first = !prev;
     if (first) {
       start();
-      return out.push({ is: 'start', fact: !!line.alts && !line.vars.size }); // sin(90) = 1 is right all by itself
+      return out.push({ is: 'start', fact: isFact(line) }); // sin(90) = 1 is right all by itself
     }
 
     const lengthy = l => /^[^=]*=/.test(l.text) && l.vars.size === 1 && (l.text.match(/\d\s*\^\s*\(?2/g) || []).length > 1 && /[a-z]\s*\^\s*\(?2/i.test(l.text);
@@ -826,10 +831,11 @@ function markAll(lines) {
     const rounded = c.is !== 'same' && c.is !== 'answers' && roundedFrom(base, line, q.lengths);
     const positive = q.lengths && c.is === 'fewer' && c.lost.every(x => x < 0);
     if (c.is === 'same' || c.is === 'answers' || rounded || positive) {
+      const real = earned(prev, line);
       prev = line; loose = rounded;
       if (c.is === 'same' || positive) base = line;
       if (line.alts && !line.expr) { answersIn(); if (!q.def) define(); }
-      return say({ is: 'ok' });
+      return say({ is: real ? 'ok' : 'start' });
     }
     const viaPrev = prev !== base ? compare(prev, line).is : '';
     // Working on from a rounded number: right, as long as it follows from that

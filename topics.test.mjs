@@ -72,6 +72,10 @@ const SLIPS = [['3x+2y=16','5x-2y=8','8x=8'],['2x+3y=13','4x-y=5','12x-3y=15','1
 ['∫(3x^2+2)dx','x^3+2+c'],['∫(3x^2+2)dx','x^3+2x'],['∫_1^2 (2x+1)dx','[x^2+x]_1^2','(4+2)-(1+1)','5'],['dy/dx=6x','y=6x^2+c'],['f(x)=3x-1','f(4)=3*4-1=13'],['f(x)=2x+1','g(x)=x^2','f(g(x))','(2x+1)^2'],['12:18','3:4'],['3:4=x:12','4x=36','x=12'],['log(x)=2','x=20'],['ln(6)-ln(2)','ln(4)'],['3ln(x)=6','ln(x)=2','x=2e'],['|2x+1|=7','2x+1=7 or 2x+1=-7','x=3 or x=-3'],['v=u+at','v=5+2*3','v=21'],['2^(x+1)=16','x+1=8'],['x/sin(40)=8/sin(75)','x=8sin(75)/sin(40)'],['(2+√3)(2-√3)','4+3'],['15% of 60','0.15*60','90'],['x²-4x+1=0','x=(4±√(16+4))/2'],['P=2(l+w)','P/2=l+w','w=P/2+l'],['3x+4y=12','y=(12+3x)/4'],['a=5, b=2','a+b=8']];
 SLIPS.forEach(slip);
 
+// Nothing here has earned a tick
+for (const q of [['1', '1'], ['m', 'm'], ['5', '5'], ['3x=12', '3x=12'], ['3x = 12', '3x=12'], ['0=0'], ['3=3'], ['x=5'], ['2x+1'], ['x=5', 'x=5'], ['7', '7', '7'], ['', '']]) if (mark(q).some(m => m.is === 'ok' || m.fact) || review(q).some(m => m.is === 'ok')) fail('TICK FOR NOTHING', q);
+for (const q of [['sin(90)=1'], ['2+2=4'], ['3x=12', 'x=4'], ['3/4+1/6', '11/12'], ['√50', '5√2']]) if (review(q).at(-1).is !== 'ok') fail('NO TICK', q);
+
 // Made-up questions, right every time, then the same with the last line spoilt
 const R = (a, b) => a + Math.floor(Math.random() * (b - a + 1)), nz = (m = 9) => R(1, m) * (Math.random() < .5 ? -1 : 1), s = k => k < 0 ? `-${-k}` : `+${k}`;
 for (let i = 0; i < 300; i++) {
