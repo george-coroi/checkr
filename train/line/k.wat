@@ -1,0 +1,28 @@
+(module (import "e" "m" (memory 1))
+ ;; y[t][j] = b[j] + x[t] . W[j], for every t and j, four numbers at a time. n is a multiple of 4 (padded)
+ (func (export "linear") (param $x i32) (param $T i32) (param $n i32) (param $W i32) (param $b i32) (param $m i32) (param $y i32)
+  (local $j i32) (local $i i32) (local $p i32) (local $w i32) (local $row i32) (local $end i32)
+  (local $a v128) (local $c v128) (local $d v128) (local $e v128) (local $xe i32)
+  (local.set $row (i32.shl (local.get $n) (i32.const 2)))
+  (block $done (loop $t (br_if $done (i32.eqz (local.get $T)))
+   (local.set $w (local.get $W)) (local.set $j (i32.const 0)) (local.set $xe (i32.add (local.get $x) (local.get $row)))
+   (block $rows (loop $r (br_if $rows (i32.ge_u (local.get $j) (local.get $m)))
+    (local.set $a (v128.const f32x4 0 0 0 0)) (local.set $c (local.get $a)) (local.set $d (local.get $a)) (local.set $e (local.get $a)) (local.set $p (local.get $x))
+    (loop $k
+     (local.set $a (f32x4.add (local.get $a) (f32x4.mul (v128.load (local.get $p)) (v128.load (local.get $w)))))
+     (local.set $p (i32.add (local.get $p) (i32.const 16))) (local.set $w (i32.add (local.get $w) (i32.const 16)))
+     (if (i32.lt_u (local.get $p) (local.get $xe)) (then
+       (local.set $c (f32x4.add (local.get $c) (f32x4.mul (v128.load (local.get $p)) (v128.load (local.get $w)))))
+       (local.set $p (i32.add (local.get $p) (i32.const 16))) (local.set $w (i32.add (local.get $w) (i32.const 16)))
+       (if (i32.lt_u (local.get $p) (local.get $xe)) (then
+         (local.set $d (f32x4.add (local.get $d) (f32x4.mul (v128.load (local.get $p)) (v128.load (local.get $w)))))
+         (local.set $p (i32.add (local.get $p) (i32.const 16))) (local.set $w (i32.add (local.get $w) (i32.const 16)))
+         (if (i32.lt_u (local.get $p) (local.get $xe)) (then
+           (local.set $e (f32x4.add (local.get $e) (f32x4.mul (v128.load (local.get $p)) (v128.load (local.get $w)))))
+           (local.set $p (i32.add (local.get $p) (i32.const 16))) (local.set $w (i32.add (local.get $w) (i32.const 16)))))))))
+     (br_if $k (i32.lt_u (local.get $p) (local.get $xe))))
+    (local.set $a (f32x4.add (f32x4.add (local.get $a) (local.get $c)) (f32x4.add (local.get $d) (local.get $e))))
+    (f32.store (local.get $y) (f32.add (f32.load (i32.add (local.get $b) (i32.shl (local.get $j) (i32.const 2))))
+      (f32.add (f32.add (f32x4.extract_lane 0 (local.get $a)) (f32x4.extract_lane 1 (local.get $a))) (f32.add (f32x4.extract_lane 2 (local.get $a)) (f32x4.extract_lane 3 (local.get $a))))))
+    (local.set $y (i32.add (local.get $y) (i32.const 4))) (local.set $j (i32.add (local.get $j) (i32.const 1))) (br $r)))
+   (local.set $x (local.get $xe)) (local.set $T (i32.sub (local.get $T) (i32.const 1))) (br $t)))))

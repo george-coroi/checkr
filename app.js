@@ -1,6 +1,6 @@
 const KEY = 'follow-through'; // the app's first name; changing it would lose saved pages
 const $ = id => document.getElementById(id);
-const page = $('lines'), pad = $('pad'), lesson = $('lesson');
+const page = $('lines');
 const ICON = {
   ok: ['Correct', 'M4 13l5 6L20 5'],
   wrong: ['Mistake', 'M6 6l12 12M18 6L6 18'],
@@ -50,7 +50,7 @@ function fill() {
 
 // Each step is the whole page. Strokes are never changed once drawn, so steps share them and cost little.
 let now = [], past = [], future = [], typed = false;
-const snap = () => rows().map(li => ({ text: li.querySelector('input').value, strokes: li.strokes, symbols: li.symbols, was: li.was, sure: li.sure, pending: li.pending }));
+const snap = () => rows().map(li => ({ text: li.querySelector('input').value, strokes: li.strokes, was: li.was, sure: li.sure, pending: li.pending }));
 function commit() {
   past = [...past, now].slice(-200); future = []; now = snap(); typed = false;
   buttons();
@@ -112,12 +112,8 @@ addEventListener('touchcancel', () => { tap = null; }, { passive: true });
 
 // ---------- pen ----------
 
-const net = unpack(MODEL);
-let taught = recall('-taught', []); // [{c, strokes}] from your corrections
-const brain = { net, letters: recall('-letters', 'xy'), mine: [] };
-// A word teaches the letters in it
-const shapes = ({ c, strokes }) => (c.length > 1 ? lettersOf(c, strokes, { net, mine: [] }) : [[c, strokes]]).map(([l, st]) => learn(l, st, net));
-brain.mine = taught.flatMap(shapes);
+const net = loadReader(READER);
+let letters = recall('-letters', 'xy'); // the letters you use; others are taken to be numbers unless it is sure
 const isMaths = s => { try { parse(s); return true; } catch { return false; } };
 let penSeen = recall('-pencil', false), live = null; // live: the stroke or rub-out in progress
 
@@ -160,8 +156,7 @@ function draw(li) {
 
 function reading(li) {
   const above = li.previousElementSibling?.querySelector('input').value;
-  const mind = above?.includes('∫') ? { ...brain, letters: brain.letters + 'c' } : brain; // + c comes next
-  const got = read(li.strokes, mind, isMaths, above ? t => follows(above, t) : null);
+  const got = readLine(net, li.strokes, above?.includes('∫') ? letters + 'c' : letters, isMaths, above ? t => follows(above, t) : null);
   return { ...got, text: finish(got.text
     .replace(/\(\((\d+|[a-z])\)\//g, '($1/').replace(/\/\((\d+|[a-z])\)\)/g, '/$1)') // ((3)/(7)) reads better as 3/7
     .replace(/(^|=)\(([\da-z]+\/[\da-z]+)\)(?=$|=)/g, '$1$2')
@@ -169,7 +164,7 @@ function reading(li) {
 }
 function readInk(li) {
   const got = reading(li);
-  li.symbols = got.symbols; li.sure = got.sure; li.pending = false;
+  li.sure = got.sure; li.pending = false;
   li.querySelector('input').value = li.was = got.text;
   fill();
   now = snap(); // reading belongs to the stroke, so it is not a step of its own
@@ -216,9 +211,9 @@ function inkPad(li) {
     page.classList.remove('empty');
     live = { li, id: e.pointerId, type: e.pointerType, before: li.strokes, stroke: null };
     try { c.setPointerCapture(e.pointerId); } catch {}
-    if (tool === 'eraser' && !li.done) return rub(li, at(e));
+    if (tool === 'eraser') return rub(li, at(e));
     const first = at(e);
-    if (colour && !li.done) { first[2] ??= null; first[3] = colour; }
+    if (colour) { first[2] ??= null; first[3] = colour; }
     live.stroke = [first];
     li.strokes = [...li.strokes, live.stroke];
     trace(context(li), live.stroke);
@@ -239,57 +234,25 @@ function inkPad(li) {
     if (e.type === 'pointercancel' && live.type === 'touch') return dropStroke();
     const { before } = live; live = null;
     draw(li);
-    if (li.strokes !== before && !li.done) { li.pending = true; commit(); edited(li); }
-    if (li.pending || li.done) li.wait = setTimeout(li.done || readInk, li.done ? 1100 : 600, li);
+    if (li.strokes !== before) { li.pending = true; commit(); edited(li); }
+    if (li.pending) li.wait = setTimeout(readInk, 600, li);
   };
   c.addEventListener('pointerup', up);
   c.addEventListener('pointercancel', up);
   draw(li);
 }
 
-// Corrected text teaches the shapes that were misread, when it lines up one to one with the ink
-const plainMarks = s => [...s.replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹]/g, c => '⁰¹²³⁴⁵⁶⁷⁸⁹'.indexOf(c)).replace(/−/g, '-').replace(/×/g, 'x').replace(/,/g, '.').replace(/[\s^()√/]/g, '')];
+// What you correct is kept with its ink: it says which letters you use, and is there to train the reader on later
 function teach(li) {
-  const box = li.querySelector('input'), after = plainMarks(box.value);
-  if (!li.symbols || li.was === undefined || li.was === box.value) return;
-  const before = plainMarks(li.was), marks = li.symbols.filter(s => !'()'.includes(s.c));
-  li.was = box.value;
-  const fresh = [...new Set(after)].filter(c => /[a-z]/.test(c) && !brain.letters.includes(c));
-  if (fresh.length) { brain.letters += fresh.join(''); store('-letters', brain.letters); }
-  if (after.length !== before.length || marks.length !== after.length) return;
-  after.forEach((c, i) => { if (c !== before[i] && /[\da-z+<>π]/.test(c)) remember(c, marks[i].strokes); });
-  li.symbols = li.symbols.map(s => { const i = marks.indexOf(s); return i < 0 ? s : { ...s, c: after[i] }; });
+  const right = li.querySelector('input').value;
+  if (li.was === undefined || li.was === right || !li.strokes.length) return;
+  li.was = right;
+  if (!right || !isMaths(right)) return;
+  const fresh = [...lettersIn(right)].filter(c => !letters.includes(c));
+  if (fresh.length) { letters += fresh.join(''); store('-letters', letters); }
+  store('-fixes', [...recall('-fixes', []), { want: right, strokes: li.strokes }].slice(-60));
 }
-function remember(c, strokes) {
-  taught = [...taught, { c, strokes }].slice(-400);
-  brain.mine = [...brain.mine, ...shapes({ c, strokes })].slice(-600);
-  store('-taught', taught);
-}
-
-// A minute of copying symbols, so it starts out knowing your hand
-const COPY = [...'0123456789xy+()<>π', 'sin', 'cos', 'tan', 'log', '∫', ...'0123456789xy+()', 'sin', 'cos', 'tan'];
-let step = 0;
-pad.strokes = [];
-pad.done = () => {
-  if (!pad.strokes.length) return;
-  remember(COPY[step], pad.strokes);
-  pad.strokes = []; draw(pad); ask(step + 1);
-};
-inkPad(pad);
-function ask(n) {
-  step = n;
-  if (n >= COPY.length) { lesson.close(); return toast('Learnt your writing'); }
-  $('copy').textContent = `Write ${COPY[n]}`;
-  $('count').textContent = `${n + 1} of ${COPY.length}. Pause when you have finished it.`;
-  $('progress').max = COPY.length; $('progress').value = n;
-}
-const wipe = () => { clearTimeout(pad.wait); live = null; pad.strokes = []; draw(pad); };
-const startLesson = () => { lesson.showModal(); wipe(); ask(0); };
-$('teach').onclick = () => { $('menu').hidePopover(); startLesson(); };
-$('welcome').onclose = () => { store('-welcome', true); if ($('welcome').returnValue === 'teach') startLesson(); };
-$('again').onclick = wipe;
-$('stop').onclick = () => lesson.close();
-lesson.onclose = wipe;
+$('welcome').onclose = () => store('-welcome', true);
 $('help').onclick = () => { $('menu').hidePopover(); $('guide').showModal(); };
 
 function setTool(t) {
@@ -305,7 +268,7 @@ document.querySelectorAll('[data-ink]').forEach(b => b.onclick = () => {
   if (tool !== 'pen') setTool('pen');
 });
 for (const b of document.querySelectorAll('[data-tool]')) b.onclick = () => setTool(b.dataset.tool);
-const redraw = () => [...rows(), pad].forEach(draw);
+const redraw = () => rows().forEach(draw);
 addEventListener('resize', () => { fill(); redraw(); });
 // The page also changes width as the notes list slides; the ink has to follow it all the way
 let pageWidth = 0;

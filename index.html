@@ -58,7 +58,6 @@
 <div id="menu" class="glass pop" popover>
   <button class="item" id="move"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 8V7A2.5 2.5 0 0 1 6 4.5h3L11.2 7H18a2.5 2.5 0 0 1 2.5 2.5V17a2.5 2.5 0 0 1-2.5 2.5H6A2.5 2.5 0 0 1 3.5 17z"/></svg><span>Move to a folder</span></button>
   <button class="item" id="grid"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M4 9.3h16M4 14.7h16M9.3 4v16M14.7 4v16"/></svg><span id="grid-name">Squared paper</span></button>
-  <button class="item" id="teach"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1.2-4.6L16.6 4a1.9 1.9 0 0 1 2.7 0l.7.7a1.9 1.9 0 0 1 0 2.7L8.6 18.8zM14.5 6.1l3.4 3.4"/></svg><span>Teach it my writing</span></button>
   <button class="item" id="help"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M9.7 9.6a2.4 2.4 0 1 1 3.5 2.2c-.8.4-1.2.9-1.2 1.7M12 16.4v.01"/></svg><span>How to use checkr</span></button>
   <hr>
   <button class="item danger" id="bin"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 6.5h15M9.5 6.5v-2h5v2M6.5 6.5l.8 11.3a2 2 0 0 0 2 1.9h5.4a2 2 0 0 0 2-1.9l.8-11.3"/></svg><span>Delete note</span></button>
@@ -85,14 +84,6 @@
 <dialog id="maker" class="glass" aria-labelledby="maker-title"><form method="dialog"><h2 id="maker-title">New Folder</h2><input id="folder-name" placeholder="Name, like Quadratics" aria-label="Folder name" maxlength="60" autocomplete="off"><div class="row"><button class="quiet" type="button" id="maker-no">Cancel</button><button class="main" value="ok">Create</button></div></form></dialog>
 <dialog id="sure" class="glass" aria-labelledby="sure-title"><h2 id="sure-title">Delete this note for good?</h2><p>You cannot get it back.</p><form method="dialog" class="row"><button class="quiet">Cancel</button><button class="quiet danger" value="ok">Delete</button></form></dialog>
 
-<dialog id="lesson" class="glass" aria-labelledby="copy">
-  <h2 id="copy"></h2>
-  <p id="count"></p>
-  <progress id="progress" max="33" value="0" aria-label="How far through"></progress>
-  <div id="pad"><div class="ink"><canvas></canvas></div></div>
-  <div class="row"><button class="quiet" id="again">Clear</button><button class="quiet" id="stop">Stop here</button></div>
-</dialog>
-
 <dialog id="welcome" class="glass sheet" aria-labelledby="welcome-title">
   <svg class="logo" viewBox="0 0 24 24" aria-hidden="true"><rect x="1" y="1" width="22" height="22" rx="6.5"/><path d="M6.5 12.8l3.7 3.9 7.3-9"/></svg>
   <h2 id="welcome-title" tabindex="-1" autofocus>Welcome to checkr</h2>
@@ -101,8 +92,7 @@
     <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 8.8a4 4 0 1 1 6 3.5c-1.4.8-2 1.5-2 2.9M12 19.2v.01"/></svg><div><b>Look out for a small ?</b><p>It appears beside a line that does not follow from the one above. Tap it for a nudge, never the answer.</p></div></li>
     <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13l5 6L20 5"/></svg><div><b>Check at the end</b><p>A tick means your answer follows from your first line.</p></div></li>
   </ul>
-  <form method="dialog" class="stack"><button class="main" value="start">Start writing</button><button class="quiet" value="teach">Teach it my writing first</button></form>
-  <p class="fine">Teaching takes a few minutes and helps it read you properly. It is always in the ⋯ menu.</p>
+  <form method="dialog" class="stack"><button class="main" value="start">Start writing</button></form>
 </dialog>
 
 <dialog id="guide" class="glass sheet" aria-labelledby="guide-title">
@@ -110,9 +100,9 @@
   <h3>The small ?</h3>
   <p>It appears beside a line that does not follow from the one above, once you move on or pause. Tap it for a nudge, or carry on. If your writing is hard to read, checkr stays quiet instead of guessing.</p>
   <h3>Check</h3>
-  <p>Press it at the end. It looks at every line and shows what it read. If it misread you, tap the text and correct it, and it learns your writing.</p>
+  <p>Press it at the end. It looks at every line and shows what it read. If it misread you, tap the text and correct it.</p>
   <h3>Writing</h3>
-  <p>One step on each line. Draw fractions with a flat line. Leave a line empty to start a new question. It starts out knowing x and y; other letters switch on once you type them. Words like sin and log are harder for it to read, so teach it yours from the ⋯ menu.</p>
+  <p>One step on each line. Draw fractions with a flat line. Leave a line empty to start a new question. It expects x and y, and gets used to other letters as you use them.</p>
   <h3>What it can check</h3>
   <p>Equations, inequalities, quadratics, simultaneous equations, rearranging, fractions, surds, powers, percentages, ratio, functions, trigonometry, logs, differentiating and integrating. It cannot check graphs, diagrams, proofs, vectors, matrices or worded answers. It says nothing about those.</p>
   <h3>Gestures</h3>
@@ -126,8 +116,8 @@
 
 <div id="toast" class="glass" role="status"></div>
 <script src="engine.js"></script>
-<script src="model.js"></script>
-<script src="ink.js"></script>
+<script src="line.model.js"></script>
+<script src="line.js"></script>
 <script src="app.js"></script>
 <script src="notes.js"></script>
 <script src="calc.js"></script>

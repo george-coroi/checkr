@@ -11,10 +11,12 @@ Write out your algebra. If a line does not follow from the one above, a quiet ? 
 - The live ? only speaks up about handwriting it is sure it read. Check, at the end, looks at every line.
 - Your writing stays on your device. There is no account and no server.
 
-Checking is plain maths (`engine.js`), with no AI. Handwriting is read on the device by a small neural network (`model.js`) and some layout rules (`ink.js`).
+Checking is plain maths (`engine.js`), with no AI. Handwriting is read on the device by a small transformer (`line.js`, weights in `line.model.js`) that looks at a whole line at once. Nothing you write is sent anywhere.
 
 Topics it follows are listed, with examples, in `topics.test.mjs`.
 
-Tests: `node engine.test.mjs`, `node topics.test.mjs`, `node ink.test.mjs`, `node calc.test.mjs` and `node scripts.test.mjs`. Retraining: see `train/README.md`.
+Tests: `node engine.test.mjs`, `node topics.test.mjs`, `node line.test.mjs`, `node calc.test.mjs` and `node scripts.test.mjs`. Retraining: see `train/line/README.md`.
 
-The network learnt from UJI Pen Characters v2 and Pen-Based Recognition of Handwritten Digits, both from the UCI Machine Learning Repository under CC BY 4.0.
+## Handwriting data
+
+The reader learnt from [MathWriting](https://arxiv.org/abs/2404.10690) by Google Research (CC BY-NC-SA 4.0) and UJI Pen Characters v2 from the UCI Machine Learning Repository (CC BY 4.0). Because of the first, `line.model.js` is shared under CC BY-NC-SA 4.0 and may not be used commercially.

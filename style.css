@@ -215,8 +215,6 @@ dialog p { margin: 0 0 8px; color: var(--soft); }
 #folder-name { width: 100%; height: 48px; padding: 0 16px; border-radius: 16px; background: var(--fill); }
 .row { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
 .quiet { min-height: 48px; padding: 0 20px; border-radius: 24px; background: var(--fill); }
-#pad { margin-top: 14px; border-radius: 20px; overflow: hidden; background: var(--paper); box-shadow: 0 0 0 1px var(--rule); }
-#pad .ink { display: block; height: 220px; }
 #toast { position: fixed; z-index: 9; inset: auto 0 calc(92px + env(safe-area-inset-bottom) + var(--kb)) var(--left); width: fit-content; margin: 0 auto; padding: 10px 20px; font-weight: 600; opacity: 0; translate: 0 8px; pointer-events: none; transition: opacity .25s, translate .25s var(--ease); }
 #toast.on { opacity: 1; translate: 0; }
 
