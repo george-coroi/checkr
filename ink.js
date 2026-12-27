@@ -44,6 +44,22 @@ function features(strokes) {
   return f;
 }
 
+// A Pencil sends hundreds of points a second, each a hair out of place, and the network looks at directions.
+// So each short stretch of ink becomes one point, the average of the points in it.
+const STRETCH = 0.06;
+function even(s) {
+  const b = boxOf([s]), step = STRETCH * Math.max(b.w, b.h);
+  if (s.length < 5 || !step) return s;
+  const out = [s[0]];
+  let x = 0, y = 0, n = 0, from = s[0];
+  for (const p of s) {
+    x += p[0]; y += p[1]; n++;
+    if (Math.hypot(p[0] - from[0], p[1] - from[1]) >= step) { out.push([x / n, y / n]); x = y = n = 0; from = p; }
+  }
+  out.push(s.at(-1));
+  return out;
+}
+
 // The network: features -> one hidden layer -> a score for each symbol, plus "?" for "not one whole symbol"
 function unpack(m) {
   const part = ({ data, scale }) => {
@@ -79,12 +95,15 @@ function classify(strokes, brain, most = 5) {
   for (const m of mine) {
     let same = 0;
     for (let j = 0; j < hidden.length; j++) same += hidden[j] * m.h[j];
-    cost.set(m.c, Math.min(cost.get(m.c) ?? 9, MINE * (1 - same)));
+    if (on[net.classes.indexOf(m.c)] !== false) cost.set(m.c, Math.min(cost.get(m.c) ?? 9, 0.02 + Math.max(0, 1 - same - OWN) * STEEP));
   }
   return [...cost].sort((a, b) => a[1] - b[1]).slice(0, most);
 }
-const MINE = 2;       // how far a shape may be from one of yours before the network is trusted instead
-const learn = (c, strokes, net) => ({ c, h: [...run(net, features(strokes)).hidden].map(v => +v.toFixed(3)) });
+// Measured on 60 people: your own symbol lands within about 0.2 of the one you taught, anything else starts at about 0.25.
+// So being near counts for a lot and being half near counts for nothing; a gentle slope here once made teaching harmful.
+const OWN = 0.13;
+const STEEP = 25;
+const learn = (c, strokes, net) => ({ c, h: [...run(net, features(strokes.map(even))).hidden].map(v => +v.toFixed(3)) });
 
 // ---------- layout ----------
 
@@ -151,30 +170,32 @@ function findRoot(items) {
 
 // ---------- words: sin, cos, tan, log, ln ----------
 
-// The network knows single symbols, so a word is read letter by letter with every letter allowed.
-// It never learnt i, o, l or g, but they are close enough to 1, 0, 1 and 9 inside a word.
+// The network knows single symbols, so a word is read letter by letter with every letter allowed
 const WORDS = ['sin', 'cos', 'tan', 'log', 'ln'];
 const BEND = 0.02;
 const MOST = 6;       // a word that needs more doubt than this is not one
-const BONUS = 1.5;    // a whole word is likelier than the odd signs it would otherwise be
-const LOOKS = { s: 's5', n: 'nhm', c: 'c(', t: 't+', a: 'a', o: '0', l: '1(', g: '9y' };
-const ANY = 'abcdehkmnprstuvwxyz';
-function word(group, H, read) {
+const GAP = 1.3;      // letters further apart than this are not one word
+const BONUS = 3.5;    // a whole word is likelier than the odd signs it would otherwise be
+const LOOKS = { s: 's5', i: 'i1', n: 'nh', c: 'c(', t: 't+', a: 'a', o: 'o0', l: 'l1(', g: 'g9y' };
+const ANY = 'abcdefghijklmnopqrstuvwxyz';
+function word(group, H, read, words = WORDS) {
   const n = group.length, names = read;
+  H = Math.max(...group.map(g => g.b.h)); // sizes are judged against the word itself
+  const tiny = g => Math.max(g.b.w, g.b.h) < 0.22 * H;
   const look = (c, a, b) => {
     const part = group.slice(a, b);
     if (c === 'l' && part.length === 1 && part[0].b.w < 0.35 * part[0].b.h) return 0.4;
     if (c === 'i') { // a short stick, with or without its dot
-      const dots = part.filter(g => Math.max(g.b.w, g.b.h) < 0.25 * H), stick = part.filter(g => !dots.includes(g));
-      if (stick.length !== 1 || dots.length > 1 || stick[0].b.w > 0.8 * stick[0].b.h || (dots[0] && dots[0].b.cy > stick[0].b.cy)) return 9;
-      return dots.length ? 0.2 : 1;
+      const dots = part.filter(tiny), stick = part.filter(g => !dots.includes(g));
+      if (stick.length !== 1 || dots.length > 1 || stick[0].b.w > (dots.length ? 1.6 : 0.8) * stick[0].b.h || (dots[0] && dots[0].b.cy > stick[0].b.cy)) return 9;
+      return Math.min(dots.length ? 0.2 : 1, names(a, b).get('i') ?? 9);
     }
-    if (part.every(g => Math.max(g.b.w, g.b.h) < 0.16 * H)) return 9;
+    if (part.some(tiny)) return 9; // only an i has a dot
     const all = names(a, b);
     return Math.min(...[...LOOKS[c]].map((x, i) => (all.get(x) ?? 9) + (i ? 0.6 : 0)));
   };
   let best = null;
-  for (const w of WORDS) {
+  for (const w of words) {
     // cost[j]: the cheapest way for the letters so far to use up the first j strokes
     let cost = [{ sum: 0, worst: 0, ends: [0] }];
     for (const c of w) {
@@ -191,20 +212,19 @@ function word(group, H, read) {
     if (!got || got.sum > MOST || (best && got.sum >= best.sum)) continue;
     const box = w.split('').map((_, i) => boxOf(group.slice(got.ends[i], got.ends[i + 1]).map(g => g.s)));
     // letters sit side by side, and 109 is only "log" when the o is small and the g hangs down
-    if (box.some((b, i) => i && (b.x0 - box[i - 1].x1 > 0.7 * H || b.cx <= box[i - 1].cx))) continue;
+    if (box.some((b, i) => i && (b.x0 - box[i - 1].x1 > GAP * H || b.cx <= box[i - 1].cx))) continue;
     if (w === 'log' && !(box[1].h < 0.75 * box[0].h && box[2].y1 > box[0].y1 + 0.12 * box[0].h)) continue;
     if (w === 'ln' && !(box[1].h < 0.75 * box[0].h && Math.abs(box[1].y1 - box[0].y1) < 0.3 * box[0].h)) continue;
     if (w !== 'log' && w !== 'ln' && box.some(b => b.cy < box[2].y0 - 0.5 * box[2].h || b.cy > box[2].y1 + 0.5 * box[2].h)) continue; // not up in a power
-    best = { w, sum: got.sum, worst: got.worst };
+    best = { w, sum: got.sum, worst: got.worst, ends: got.ends };
   }
   return best;
 }
-// A word you have taught it is compared whole
-function taughtWord(group, brain, k) {
-  const mine = brain.mine.filter(m => m.c.length > 1);
-  if (!mine.length || k < 2) return null;
-  const [w, sum] = classify(group.map(g => g.s), { ...brain, mine }, 99).filter(([c]) => c.length > 1).sort((a, b) => a[1] - b[1])[0];
-  return sum < 0.8 ? { w, sum, worst: sum } : null;
+// A word you copied out teaches the letters in it: [[letter, strokes], ...], or none if they run together
+function lettersOf(w, strokes, brain) {
+  const group = strokes.map(even).map(s => ({ s, b: boxOf([s]) })).sort((a, b) => a.b.cx - b.b.cx);
+  const got = word(group, boxOf(strokes).h, (a, b) => new Map(classify(group.slice(a, b).map(g => g.s), { ...brain, letters: ANY }, 40)), [w]);
+  return got ? [...w].map((c, i) => [c, group.slice(got.ends[i], got.ends[i + 1]).map(g => g.s)]) : [];
 }
 // ∫ is one tall stroke from top right to bottom left that bends one way, then the other
 function isIntegral({ s, b }) {
@@ -219,40 +239,75 @@ function isIntegral({ s, b }) {
 }
 
 // Splits loose strokes into symbols: tries every way of joining neighbours and keeps the closest match overall
+// How odd it would be for one symbol to follow another on the line: x9, )4, sin= and 5. are all likelier to be misread
+const ODD = 1;
+function odd(p, s) {
+  const a = p?.names[0][0] ?? '', b = s?.names[0][0] ?? '';
+  const num = c => /^\d$/.test(c), word = c => WORDS.includes(c), let_ = c => /^[a-z]$/.test(c);
+  let cost = b === '<' || b === '>' ? 0.4 * ODD : b === 'π' ? 0.25 * ODD : 0;
+  if (!s) return /^[+\-=(.]$/.test(a) || word(a) ? 0.5 * ODD : 0;
+  if (!p) return b === ')' || b === '=' ? 0.5 * ODD : b === '.' ? 0.5 * ODD : 0;
+  const over = Math.min(p.b.x1, s.b.x1) - Math.max(p.b.x0, s.b.x0) > 0.45 * Math.min(p.b.w, s.b.w); // stacked, as in ±
+  const up = s.b.y1 < p.b.y0 + 0.62 * p.b.h || p.b.y1 < s.b.y0 + 0.5 * s.b.h; // a power, or back down from one
+  if (over || up) return cost;
+  if ((a === ')' || let_(a)) && num(b)) cost += ODD;
+  if (b === 'ln' && (num(a) || let_(a))) cost += ODD;
+  if (word(a) && !(num(b) || let_(b) || b === '(' || b === '√' || b === 'π')) cost += ODD;
+  if (b === '.' && !num(a)) cost += 0.7 * ODD;
+  if (a === '.' && !num(b)) cost += 1.2 * ODD;
+  if (/^[+\-=<>(]$/.test(a) && /^[+=<>)]$/.test(b)) cost += ODD;
+  return cost;
+}
 const b_h = g => g.b.h;
 function symbols(items, brain, H) {
   const it = [...items].sort((a, b) => a.b.cx - b.b.cx), n = it.length, any = { ...brain, letters: ANY };
   const memo = {}, letters = (a, b) => memo[a * 99 + b] ??= new Map(classify(it.slice(a, b).map(g => g.s), any, 12));
   const tallest = g => n < 3 || b_h(g) > 1.2 * Math.max(...it.filter(o => o !== g && !isIntegral(o)).map(b_h).sort((a, b) => a - b).slice(0, Math.ceil(n * 0.7)), 0);
-  const best = [{ cost: 0, list: [] }];
+  const best = [new Map([['', { cost: 0, list: [] }]])];
+  // Adds a symbol to every way of reading what came before it, and keeps the best for each ending
+  const extend = (i, k, cost, sym) => {
+    for (const from of best[i - k].values()) {
+      const c = from.cost + cost + SPLIT + cut[i - k] + odd(from.list.at(-1), sym), key = sym.names[0][0];
+      if (c < (best[i].get(key)?.cost ?? Infinity)) best[i].set(key, { cost: c, list: [...from.list, sym] });
+    }
+  };
   // cut[i]: the cost of the pairs that a split before stroke i would separate
   const cut = Array(n + 1).fill(0);
   for (let i = 0; i < n; i++) for (let j = i + 1; j < Math.min(n, i + 3); j++) {
     const c = crossing(it[i], it[j]) ? CROSS : gap(it[i], it[j]) < 0.07 * H ? TOUCH : 0;
     if (c) for (let k = i + 1; k <= j; k++) cut[k] += c;
   }
+  // Two level bars, one above the other, are = and nothing else may take one of them. The same goes for a point
+  const bar = g => g.b.w > 2.2 * g.b.h && g.b.w > 0.15 * H, speck = g => Math.max(g.b.w, g.b.h) < 0.1 * H;
+  const twin = it.map((g, i) => it.findIndex((o, j) => Math.abs(i - j) === 1 && bar(g) && bar(o)
+    && Math.min(g.b.x1, o.b.x1) - Math.max(g.b.x0, o.b.x0) > 0.5 * Math.max(g.b.w, o.b.w) && Math.abs(g.b.cy - o.b.cy) < 0.7 * H));
+  const splits = (from, to) => it.slice(from, to).some((g, n) => { const t = twin[from + n]; return t >= 0 && (t < from || t >= to || to - from > 2); });
   for (let i = 1; i <= n; i++) {
-    best[i] = { cost: Infinity };
+    best[i] = new Map();
     for (let k = 1; k <= 3 && k <= i; k++) {
       const group = it.slice(i - k, i);
-      if (k > 1 && !touching(group, 0.12 * H)) continue;
+      const equals = k === 2 && twin[i - 1] === i - 2;
+      if (!equals && k > 1 && (!touching(group, 0.12 * H) || splits(i - k, i) || (group.some(speck) && !group.every(speck)))) continue;
       const strokes = group.map(g => g.s), b = boxOf(strokes);
       const dot = Math.max(b.w, b.h) < 0.16 * H;
       const flat = k === 1 && b.w > 2.5 * b.h;
-      const names = dot ? [['.', 0.02]] : flat ? [['-', 0.02]] : classify(strokes, brain);
+      if (k === 1 && twin[i - 1] >= 0) continue;
+      const names = equals ? [['=', 0]] : dot ? [['.', 0.02]] : flat ? [['-', 0.02]] : classify(strokes, brain);
       if (!brain.simple && k === 1 && tallest(group[0]) && isIntegral(group[0])) names.unshift(['∫', Math.min(0.1, names[0][1])]); // and if there is no dx, the next choice stands
-      const cost = best[i - k].cost + names[0][1] + SPLIT + cut[i - k];
-      if (cost < best[i].cost) best[i] = { cost, list: [...best[i - k].list, { names, b, strokes }] };
+      // )( is two brackets unless the strokes meet, when it is an x
+      if (k === 2 && names[0][0] === 'x' && !crossing(group[0], group[1]) && gap(group[0], group[1]) > 0.04 * H && Math.min(group[0].b.h, group[1].b.h) > 1.08 * H) names.forEach(m => { if (m[0] === 'x') m[1] += 3; }), names.sort((a, b) => a[1] - b[1]);
+      extend(i, k, names[0][1], { names, b, strokes });
+      if (names[1] && names[1][1] - names[0][1] < 3) extend(i, k, names[1][1], { names: [names[1], names[0], ...names.slice(2)], b, strokes });
     }
     for (let k = 2; k <= 6 && k <= i && !brain.simple; k++) {
-      const group = it.slice(i - k, i), own = taughtWord(group, brain, k);
-      const seen = word(group, H, (a, b) => letters(i - k + a, i - k + b)), got = own && !(seen?.sum < own.sum) ? own : seen;
+      const group = it.slice(i - k, i), got = !splits(i - k, i) && word(group, H, (a, b) => letters(i - k + a, i - k + b));
       if (!got) continue;
-      const strokes = group.map(g => g.s), cost = best[i - k].cost + got.sum - BONUS + SPLIT + cut[i - k];
-      if (cost < best[i].cost) best[i] = { cost, list: [...best[i - k].list, { names: [[got.w, got.worst]], b: boxOf(strokes), strokes }] };
+      const strokes = group.map(g => g.s);
+      extend(i, k, got.sum - BONUS, { names: [[got.w, got.worst]], b: boxOf(strokes), strokes });
     }
   }
-  return pair(best[n].list);
+  const last = [...best[n].values()].map(e => [e.cost + odd(e.list.at(-1), null), e.list]).sort((a, b) => a[0] - b[0])[0];
+  return pair(last[1]);
 }
 const touching = (group, gap) => {
   const seen = [group[0]];
@@ -361,7 +416,7 @@ function toText(tokens, pick = []) {
 const TRUST = 2;
 const SURE = 1;       // every symbol must cost less than this before the live check speaks up about a line
 function read(strokes, brain, valid, fits) {
-  strokes = strokes.filter(s => s.length);
+  strokes = strokes.filter(s => s.length).map(even);
   const tall = strokes.some(s => isIntegral({ s, b: boxOf([s]) }));
   const got = readOnce(strokes, tall ? { ...brain, letters: brain.letters + 'dc' } : brain, valid, fits); // ∫ will end in dx
   // Words and ∫ have to earn their place: if the line makes no sense with them, read it without
@@ -398,4 +453,4 @@ function readOnce(strokes, brain, valid, fits) {
   return first || { text: toText(tokens), symbols: syms.map(s => ({ c: s.names[0][0], strokes: s.strokes })) };
 }
 
-if (typeof module !== 'undefined') module.exports = { features, unpack, learn, classify, read, boxOf };
+if (typeof module !== 'undefined') module.exports = { features, unpack, learn, classify, read, boxOf, lettersOf };

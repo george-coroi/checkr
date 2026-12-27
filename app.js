@@ -114,7 +114,10 @@ addEventListener('touchcancel', () => { tap = null; }, { passive: true });
 
 const net = unpack(MODEL);
 let taught = recall('-taught', []); // [{c, strokes}] from your corrections
-const brain = { net, letters: recall('-letters', 'xy'), mine: taught.map(t => learn(t.c, t.strokes, net)) };
+const brain = { net, letters: recall('-letters', 'xy'), mine: [] };
+// A word teaches the letters in it
+const shapes = ({ c, strokes }) => (c.length > 1 ? lettersOf(c, strokes, { net, mine: [] }) : [[c, strokes]]).map(([l, st]) => learn(l, st, net));
+brain.mine = taught.flatMap(shapes);
 const isMaths = s => { try { parse(s); return true; } catch { return false; } };
 let penSeen = recall('-pencil', false), live = null; // live: the stroke or rub-out in progress
 
@@ -259,7 +262,7 @@ function teach(li) {
 }
 function remember(c, strokes) {
   taught = [...taught, { c, strokes }].slice(-400);
-  brain.mine = [...brain.mine, learn(c, strokes, net)].slice(-400);
+  brain.mine = [...brain.mine, ...shapes({ c, strokes })].slice(-600);
   store('-taught', taught);
 }
 
