@@ -90,21 +90,23 @@
 </dialog>
 
 <dialog id="guide" class="glass sheet" aria-labelledby="guide-title">
-  <h2 id="guide-title" tabindex="-1" autofocus>How to use checkr</h2>
-  <h3>The small ?</h3>
-  <p>checkr looks at each line once you move on or pause. A faint tick means it follows from the one above. A small ? means it does not: tap it for a nudge, or carry on. If your writing is hard to read, checkr stays quiet instead of guessing.</p>
-  <h3>Check</h3>
-  <p>Press it at the end. It looks at every line and shows what it read. If it misread you, tap the text and correct it.</p>
-  <h3>Writing</h3>
-  <p>One step on each line. Draw fractions with a flat line. Leave a line empty to start a new question, or two if you like to space your steps out. It expects x and y, and gets used to other letters as you use them.</p>
-  <h3>What it can check</h3>
-  <p>Equations, inequalities, quadratics, simultaneous equations, rearranging, fractions, surds, powers, percentages, ratio, functions, trigonometry, logs, differentiating and integrating. It cannot check graphs, diagrams, proofs, vectors, matrices or worded answers. It says nothing about those.</p>
+  <h2 id="guide-title" tabindex="-1" autofocus>What the marks mean</h2>
+  <ul class="key">
+    <li><i data-mark="good" aria-hidden="true"></i><p><b>This line follows</b> from the one above. Tap the tick to see what checkr read.</p></li>
+    <li><i data-mark="query" aria-hidden="true"></i><p><b>Look at this line again.</b> Tap for a nudge, or carry on. You never get the answer.</p></li>
+    <li><i  aria-hidden="true">…</i><p><b>Too messy to be sure.</b> Tap to see its best guess, then correct it if it is wrong.</p></li>
+    <li><i data-mark="wrong" aria-hidden="true"></i><p><b>Only after you press Check:</b> the first line that goes wrong in each question.</p></li>
+  </ul>
+  <h3>Setting out</h3>
+  <p>One step on each line. Leave a line empty to start a new question. Draw fractions with a flat line.</p>
   <h3>Gestures</h3>
   <p>Tap with two fingers to undo and three to redo. Once you have used an Apple Pencil, your fingers only scroll.</p>
-  <h3>Calculator and symbols</h3>
-  <p>They are next to the pen colours. Drag clicker by its name to move it. Its arrows step out of a power or a fraction, and the button beside an answer switches between exact and decimal.</p>
   <h3>Typing</h3>
-  <p>Press Enter after each step. x^2 becomes x², sqrt becomes √ and &lt;= becomes ≤. Write two answers as “x = 2 or x = 3”. Angles are in degrees, unless the question has π in it. For an integral with limits, type ∫_0^3 x^2 dx.</p>
+  <p>Press Enter after each step. x^2 becomes x² and sqrt becomes √. Write two answers as “x = 2 or x = 3”.</p>
+  <h3>Calculator</h3>
+  <p>Drag clicker by its name to move it. Its arrows step out of a power or a fraction. Angles are in degrees unless you tap Deg.</p>
+  <h3>What it can check</h3>
+  <p>Equations, inequalities, quadratics, simultaneous equations, rearranging, fractions, surds, powers, percentages, ratio, functions, trigonometry, logs and calculus. It stays quiet about graphs, diagrams, proofs, vectors, matrices and worded answers.</p>
   <form method="dialog" class="row stuck"><button class="main">Done</button></form>
 </dialog>
 

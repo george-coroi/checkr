@@ -265,6 +265,7 @@ function teach(li) {
   store('-fixes', [...recall('-fixes', []), { want: right, strokes: li.strokes }].slice(-60));
 }
 $('welcome').onclose = () => store('-welcome', true);
+document.querySelectorAll('[data-mark]').forEach((e, i) => { e.innerHTML = mark_(e.dataset.mark, i); }); // the help shows the real marks
 $('help').onclick = () => { $('menu').hidePopover(); $('guide').showModal(); };
 
 function setTool(t) {

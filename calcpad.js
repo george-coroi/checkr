@@ -51,6 +51,7 @@ $('calc-close').onclick = () => calculator(false);
 // It floats, so it can be dragged off whatever it is covering, and stays where it was left
 let spot = recall('-calc-spot', null);
 function place() {
+  document.body.classList.toggle('calc-moved', !!spot); // while it is where it opened, the page makes room for it
   if (!spot) return;
   const c = $('calc'), fit = (v, size, room) => Math.max(8, Math.min(v, room - size - 8));
   c.style.left = `${fit(spot[0], c.offsetWidth, innerWidth)}px`; c.style.top = `${fit(spot[1], c.offsetHeight, innerHeight)}px`; c.style.right = 'auto';
