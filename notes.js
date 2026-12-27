@@ -92,16 +92,22 @@ function group(at) {
 }
 const stamp = at => group(at) === 'Today' ? new Date(at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : new Date(at).toLocaleDateString('en-GB');
 
-// A small picture of the first few lines of ink
+// The note as a tiny page: its squares, its margin and the first few lines of working
 function thumb(n) {
-  const c = document.createElement('canvas'); c.width = c.height = 104;
-  const g = c.getContext('2d'), k = 104 / 430;
-  g.scale(k, k); g.lineCap = g.lineJoin = 'round'; g.strokeStyle = getComputedStyle(document.body).color;
-  n.ink.slice(0, 3).forEach((strokes, i) => strokes.forEach(s => {
-    g.lineWidth = 7; g.beginPath(); g.moveTo(s[0][0] + 10, s[0][1] + i * 143);
-    for (const p of s) g.lineTo(p[0] + 10, p[1] + i * 143);
-    g.stroke();
-  }));
+  const c = document.createElement('canvas'), css = getComputedStyle(document.querySelector('.file-colours')), g = c.getContext('2d'), k = 120 / 520;
+  c.width = 120; c.height = 152;
+  g.scale(k, k); g.lineCap = g.lineJoin = 'round'; g.lineWidth = 4; g.strokeStyle = css.borderTopColor;
+  g.beginPath();
+  for (let y = 44; y < 660; y += 44) { g.moveTo(0, y); g.lineTo(520, y); }
+  for (let x = 22; x < 520; x += 44) { g.moveTo(x, 0); g.lineTo(x, 660); }
+  g.stroke();
+  g.fillStyle = css.backgroundColor; g.fillRect(63, 0, 7, 660);
+  g.strokeStyle = g.fillStyle = css.color; g.lineWidth = 9; g.font = '600 46px system-ui, sans-serif'; g.textBaseline = 'middle';
+  n.lines.slice(0, 5).forEach((line, i) => {
+    const ink = n.ink[i] || [], y = 24 + i * 128;
+    if (!ink.length) return g.fillText(line, 92, y + 64);
+    for (const s of ink) { g.beginPath(); g.moveTo(s[0][0] + 84, s[0][1] + y); for (const p of s) g.lineTo(p[0] + 84, p[1] + y); g.stroke(); }
+  });
   c.setAttribute('aria-hidden', 'true');
   return c;
 }
@@ -117,10 +123,9 @@ function list() {
     const b = el('button', '', () => openNote(n)), text = document.createElement('span');
     b.className = 'file'; b.setAttribute('aria-current', n === note);
     const name = nameOf(n);
-    text.append(el('b', name), el('small', `${stamp(n.edited)}\u2002${n.lines.filter(l => l && l !== name)[0] || (n.ink.some(k => k.length) ? 'Handwritten note' : 'No more text')}`));
+    text.append(el('b', name), el('small', stamp(n.edited)));
     if (!folder && n.folder) text.append(el('small', n.folder));
-    b.append(text);
-    if (n.ink.some(k => k.length)) b.append(thumb(n));
+    b.append(thumb(n), text);
     box.append(b);
   }
   if (!all.length) box.append(el('p', $('find').value ? 'No notes match that.' : 'No notes here yet.'));
