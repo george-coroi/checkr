@@ -60,10 +60,12 @@ const mistake = (() => {
       if (nums && adding && !fA && !fB && !isMinus(B)) yield [times(A, B), 5, 'sum', `It looks as if you multiplied ${a} and ${b}. They should be added.`];
       const mA = mixedOf(A), mB = mixedOf(B);
       if (mA && mB) yield [['+', [op, mA.w, mB.w], ['/', [op, mA.f[1], mB.f[1]], [op, mA.f[2], mB.f[2]]]], 10, 'fraction', `The whole numbers are fine, but in the fractions you ${did} the bottoms as well as the tops. Bottoms are never ${adding ? 'added' : 'taken away'}.`];
+      if (mA && mB && !adding) yield [['+', ['-', mA.w, mB.w], ['-', mB.f, mA.f]], 10, 'fraction', `${show(mA.f)} is smaller than ${show(mB.f)}, and you took them away the other way round. Borrow 1 from the ${show(mA.w)}, or make both into top-heavy fractions.`];
       if (adding && int(A) && fB && int(B[1]) && int(B[2])) { // 4⅔ into 14/3, or 3 7/21 made simpler
         const [w, t, u] = [A[1], B[1][1], B[2][1]];
         yield [A, 8, 'fraction', `That is only the ${w}. The ${t}/${u} has to go on as well.`];
-        yield [['/', ['num', w * t], ['num', u]], 8, 'fraction', `You multiplied ${w} by ${t}. Each whole one is ${u}/${u}, so how many of those do ${w} whole ones make?`];
+        yield [B, 8, 'fraction', `The ${w} ${w === 1 ? 'whole one has' : 'whole ones have'} gone missing.`];
+        if (w > 1) yield [['/', ['num', w * t], ['num', u]], 8, 'fraction', `You multiplied ${w} by ${t}. Each whole one is ${u}/${u}, so how many of those do ${w} whole ones make?`];
         yield [['/', ['num', +`${w}${t}`], ['num', u]], 9, 'fraction', `You put ${w} and ${t} side by side. Each whole one is ${u}/${u}, so how many of those do ${w} whole ones make?`];
         yield [['/', ['num', w * t + u], ['num', u]], 9, 'fraction', `You multiplied by the top and added the bottom. It is the other way round.`];
         for (let k = 2; k <= 12; k++) if (w % k === 0) yield [['+', ['num', w / k], B], 7, 'fraction', `Only the fraction part gets simpler. The ${w} whole ones stay as ${w}.`];
@@ -122,6 +124,8 @@ const mistake = (() => {
         if (!isSum(B)) return;
       } else if (isMinus(A) && isMinus(B)) yield [minus(times(size(A), size(B))), 9, 'negative', `${show(A)} and ${show(B)} are both negative. Two negatives multiply to make a positive.`];
       else if (isMinus(A) || isMinus(B)) yield [times(size(A), size(B)), 9, 'negative', signs(A, B)];
+      for (const [k, p] of [[A, B], [B, A]]) if (p[0] === '^' && plain_(p[2]) && val(p[2]) > 0 && k[0] !== '^') yield [['^', times(k, p[1]), p[2]], 9, 'order', `You multiplied by ${show(k)} before using the power. The ${raisedTo(val(p[2]))} belongs to the ${show(p[1], 4)} only, so do that first.`];
+      if (nums && !fA && !fB && !isMinus(A) && !isMinus(B)) for (const [t] of columns('+', A, B)) yield [t, 7, 'sum', 'It looks as if you added. This one is ×.'];
       if (fA && fB || nums) {
         if (fA && fB) {
           const [p, q, r, s] = [A[1], A[2], B[1], B[2]];
@@ -260,7 +264,7 @@ const mistake = (() => {
       }
       if (isFrac(B) && plain_(B)) {
         const [p, q] = [B[1], B[2]], say = `The bottom of the power, ${show(q)}, is a root, and the top, ${show(p)}, is an ordinary power.`;
-        yield [times(A, B), 9, 'power', `You multiplied by ${show(B)}. ${say}`]; yield [['^', A, ['/', q, p]], 10, 'power', `You used them the other way round. ${say}`]; yield [times(A, p), 8, 'power', `You multiplied by ${show(p)}. ${say}`]; yield [['/', ['^', A, p], q], 8, 'power', `You divided by ${show(q)}. ${say}`]; yield [['/', A, q], 8, 'power', `You divided by ${show(q)}. ${say}`]; yield [['^', A, p], 7, 'power', `You used the ${show(p)} but not the ${show(q)}. ${say}`]; yield [['^', A, ['/', N1, q]], 7, 'power', `You found the root, but did not use the ${show(p)}. ${say}`];
+        yield [times(A, B), 9, 'power', `You multiplied by ${show(B)}. ${say}`]; yield [['^', A, ['/', q, p]], 10, 'power', `You used them the other way round. ${say}`]; yield [times(A, p), 8, 'power', `You multiplied by ${show(p)}. ${say}`]; yield [['/', ['^', A, p], q], 8, 'power', `You divided by ${show(q)}. ${say}`]; yield [['/', A, q], 8, 'power', `You divided by ${show(q)}. ${say}`]; yield [['^', A, p], 7, 'power', `You used the ${show(p)} but not the ${show(q)}. ${say}`]; yield [['^', A, ['/', N1, q]], 7, 'power', `You found the root, but did not use the ${show(p)}. ${say}`]; yield [times(['^', A, ['/', N1, q]], p), 9, 'power', `You found the root, then multiplied by ${show(p)}. ${say}`];
         return;
       }
       if (isMinus(A) && k % 2 === 0) yield [minus(['^', size(A), B]), 10, 'negative', `(${show(A)})${raisedTo(k)} is ${Array(Math.min(k, 4)).fill(show(A)).join(' × ')}, and two negatives multiply to make a positive.`];
@@ -299,6 +303,7 @@ const mistake = (() => {
     if (dp !== dq) for (const v of [f(x, y * 10 ** (dq - dp)), f(x * 10 ** (dp - dq), y), Math.abs(f(x * 10 ** (dp - dq), y)), f(x, Math.floor(y) + (y % 1) * 10 ** (dq - dp)), f(x, y * 10 ** -dp)]) yield [num(v), 9.2, 'decimal', line];
     const D = Math.max(dp, dq), P = String(Math.round(x * 10 ** D)), Q = String(Math.round(y * 10 ** D)), n = Math.max(P.length, Q.length), c = (s, i) => +(s.padStart(n, '0')[i]);
     const each = fn => num(Number(Array.from({ length: n }, (_, i) => fn(c(P, i), c(Q, i))).join('')) / 10 ** D);
+    if (op === '+' && dp && dp === dq) { const f_ = v => Math.round((v % 1) * 10 ** dp), t = f_(x) + f_(y); if (t >= 10 ** dp) yield [num(+`${Math.floor(x) + Math.floor(y)}.${t}`), 9.5, 'decimal', `You added the parts after the point as if they were whole numbers. ${f_(x)} + ${f_(y)} goes past ${10 ** dp}, so 1 has to carry over the point.`]; }
     if (!D && P.length > Q.length) yield [num(f(x, y * 10 ** (P.length - Q.length))), 9, 'sum', `The numbers were not lined up from the right. The last digit of ${Q} goes under the last digit of ${P}.`];
     if (op === '-') { if (x > y) yield [each((u, v) => Math.abs(u - v)), 9, 'sum', 'In one column the top digit is smaller, and you took it away from the bottom one instead. You need to borrow from the next column.']; } else yield [each((u, v) => (u + v) % 10), 9, 'sum', 'A column added up to 10 or more, and the extra 1 was not carried.'];
   }
@@ -345,7 +350,7 @@ const mistake = (() => {
   }
   function orderSlip(text, y, wrote = '') {
     if (!/^[\d.\s()+*/^-]+$/.test(text) || (text.match(/(?<=[\d)]\s*)[-+*/]/g) || []).length < 2) return null;
-    const said = { '+': '+', '-': '−', '*': '×', '/': '÷' }, ops = [...new Set((text.match(/(?<=[\d)]\s*)[-+*/]/g) || []))], low = ops.filter(o => '+-'.includes(o)), over = /÷/.test(wrote) || !/[\d)]\s*\/\s*[\d(]/.test(wrote), high = ops.filter(o => o === '*' || (o === '/' && (over || !ops.includes('*')))); // the line in a fraction is not a ÷
+    const said = { '+': '+', '-': '−', '*': '×', '/': '÷' }, ops = [...new Set((text.match(/(?<=[\d)]\s*)[-+*/]/g) || []))], low = ops.filter(o => '+-'.includes(o)), over = /÷/.test(wrote) || !/[\d)]\s*\/\s*[\d(]/.test(wrote), high = ops.filter(o => o === '*' || (o === '/' && over)); // the line in a fraction is not a ÷
     const is = (rank, t = text) => near(inOrder(t, rank), y), P = { '^': 9 };
     if (low.length && high.length) {
       if (is({ ...P, '+': 1, '-': 1, '*': 1, '/': 1 })) return `You worked from left to right. ${high.map(o => said[o]).join(' and ')} ${high.length > 1 ? 'come' : 'comes'} before ${low.map(o => said[o]).join(' and ')}.`;
@@ -360,19 +365,25 @@ const mistake = (() => {
   }
 
   // ---------- digits and decimal points ----------
+  function mixedSlip(a, b) {
+    const m = mixedOf(b), n = mixedOf(a);
+    if (m && a[0] === '/' && int(a[1]) && int(a[2]) && a[1][1] > a[2][1]) return ['fraction', `How many ${a[2][1]}s go into ${a[1][1]}? That is the whole number, and what is left over goes on top of the ${a[2][1]}.`];
+    if (n && b[0] === '/' && int(b[1]) && int(b[2]) && b[2][1] === n.f[2][1]) return ['fraction', `Each whole one is ${b[2][1]}/${b[2][1]}. Turn the ${n.w[1]} into those first, then add the ${n.f[1][1]}.`];
+    return null;
+  }
   function digitSlip(a, b, base, text) {
     const x = val(a), y = val(b), t = text.replace(/[\s()]/g, '').replace('/100', ''), k = Math.log10(Math.abs(y / x));
     const flat = n => n[0] === 'num' ? n : isMinus(n) && n[2][0] === 'num' ? ['num', -n[2][1], n[2][2]] : null, L = Array.isArray(a[1]) && a[0] !== 'fn' && !isMinus(a) && flat(a[1]), R = L && flat(a[2]), two = R ? [a[0], L, R] : null;
     const pc = /%/.test(base.said), pcNow = /%/.test(text);
     if (a[0] === '/' && two && int(two[1]) && int(two[2]) && !pc) { // a fraction into a decimal, by copying its digits
-      const [p, q] = [digits_(a[1]), digits_(a[2])];
+      const [p, q] = [digits_(two[1]), digits_(two[2])];
       if ([`0.${p}${q}`, `${p}.${q}`, `0.${q}`, `0.${p}`, `0.0${p}`, `0.0${q}`].some(d => near(+d, +t)) && !pcNow) return ['fraction', `You used the digits ${p} and ${q}, but the line in a fraction means divide. Work out ${p} ÷ ${q}.`];
       if (pcNow && [p, q, p + q].includes(t.replace('%', ''))) return ['percent', `Per cent means out of 100. ${p}/${q} is ${p} out of ${q}, so make the bottom 100 first.`];
     }
     if (pc || pcNow) {
       const n = pc ? +(base.said.match(/(\d+\.?\d*)\s*%/) || [])[1] : NaN;
       if (pcNow && !pc && a[0] === 'num' && near(parseFloat(t), x)) return ['percent', `You put a % sign on the end, but left the number as it was. ${t} is a lot smaller than ${digits_(a)}.`];
-      if (pcNow && a[0] === '/' && two) return ['percent', `${t} means ${t.replace('%', '')} out of 100. Is that the same as ${digits_(a[1])} out of ${digits_(a[2])}?`];
+      if (pcNow && a[0] === '/' && two) return ['percent', `${t} means ${t.replace('%', '')} out of 100. Is that the same as ${digits_(two[1])} out of ${digits_(two[2])}?`];
       if (pc && b[0] === '/' && b[1][0] === 'num' && b[1][1] === n && int(b[2])) return ['percent', `${say_(n)}% means ${say_(n)} out of 100. You wrote ${say_(n)} out of ${say_(b[2][1])}.`];
       if (pc && near(y, 1 / n)) return ['percent', `${say_(n)}% means ${say_(n)} out of 100. You wrote 1 out of ${say_(n)}.`];
       if (pc && b[0] === '/' && b[1][0] === 'num' && String(n) === `${b[1][1]}${b[2][1]}`) return ['percent', `You split the digits of ${say_(n)} into a top and a bottom. Per cent means out of 100, so what goes on the bottom?`];
@@ -385,6 +396,7 @@ const mistake = (() => {
       if (sig(p) + sig(q) === t.replace('.', '').replace(/^0+/, '')) return ['decimal', `You put the digits of ${digits_(p)} and ${digits_(q)} side by side. Multiply them first, then decide where the decimal point goes.`];
     }
     if (x && y && near(k, Math.round(k)) && Math.round(k)) {
+      if (a[0] === '^' && val(a[2]) === 2 && !Number.isInteger(x) && near(y / val(a[1]) / 2, 10 ** Math.round(Math.log10(Math.abs(y / val(a[1]) / 2))))) return ['power', `It looks as if you doubled ${show(a[1], 4)}. Squaring means ${show(a[1], 4)} × ${show(a[1], 4)}.`];
       const ten = n => n[0] === '^' && n[1][0] === 'num' && n[1][1] === 10, large = Math.abs(y) > Math.abs(x);
       if (a[0] === '^' && Number.isInteger(x)) return ['power', `The digits are right, but not the number of zeros. ${show(a[1], 4)}${raisedTo(val(a[2]))} means ${Array(Math.min(val(a[2]), 5)).fill(show(a[1], 4)).join(' × ')}.`];
       if (a[0] === 'num' && factors(b).some(ten)) return ['power', `The front number is right, but not the power of 10. Count how many places the decimal point moves, and which way.`];
@@ -406,6 +418,7 @@ const mistake = (() => {
       if (near(m, Math.round(m)) && Math.abs(m) < 4 && z) return ['decimal', two[0] === '/' ? 'It looks as if you multiplied. This is a division.' : 'It looks as if you divided. This one is ×.'];
     }
     if (two && '+-'.includes(two[0]) && near(Math.abs(y - x), 1) && Math.abs(x) <= 12 && [x, y].every(Number.isInteger)) return ['negative', 'You are out by one. When you count along a number line, do not count the number you start on.'];
+    if (a[0] === '^' && val(a[2]) === 2 && val(a[1])) { const z = Math.log10(Math.abs(y / val(a[1]) / 2)); if (near(z, Math.round(z))) return ['power', `It looks as if you doubled ${show(a[1], 4)}. Squaring means ${show(a[1], 4)} × ${show(a[1], 4)}.`]; }
     const d = Math.abs(y - x), p10 = Math.log10(d);
     if (d && b[0] === 'num' && !JSON.stringify(a).includes('"/"') && near(p10, Math.round(p10)) && Math.abs(p10) < 5 && (Math.abs(x) > 12 * d || d < 1)) return ['sum', `You are out by exactly ${say_(10 ** Math.round(p10))}, so most of it is right. Check for a carried or borrowed ${say_(10 ** Math.round(p10)) === '1' ? 'one' : say_(10 ** Math.round(p10))}.`];
     return null;
@@ -515,11 +528,14 @@ const mistake = (() => {
     if (both.length === 2) {
       const swap = L.length < 2 && R.length > 1, [l, r] = swap ? [R, L] : [L, R], [A, B, C, D] = [at(l, 1), at(l, 0), at(r, 1), at(r, 0)], m = A - C, n = D - B;
       if (near(m, 0) || near(y, n / m)) return null;
-      const by = near(1 / m, Math.round(1 / m)) && Math.abs(m) < 1 ? 1 / m : null, undo = by ? `the ${v} is divided by ${T(by)}, so multiply by ${T(by)} to undo it` : `${T(m)}${v} means ${T(m)} × ${v}, so divide by ${T(m)} to undo it`;
+      const cut_ = [p.l, p.r].some(t => JSON.stringify(t).includes('["/"')), by = cut_ && near(1 / m, Math.round(1 / m)) && Math.abs(m) < 1 ? 1 / m : null, undo = by ? `the ${v} is divided by ${T(by)}, so multiply by ${T(by)} to undo it` : `${T(m)}${v} means ${T(m)} × ${v}, so divide by ${T(m)} to undo it`;
+      const onTop = (x, k) => { for (let d = 2; d <= 60; d++) if (near(x * d, Math.round(x * d))) return Number.isInteger(k) && k && is((Math.round(x * d) + k) / d) ? ['fraction', `You ${k > 0 ? 'added' : 'took'} ${T(k)} ${k > 0 ? 'to' : 'off'} the top of ${Math.round(x * d)}/${d}. ${T(k)} is ${T(k)}/1, so it needs ${d} on the bottom first.`] : null; return null; };
+      if (near(m, 1) && !near(B, 0)) { const t = onTop(D, -B); if (t) return t; }
       const move = B > 0 ? `To undo + ${T(B)}, take ${T(B)} off both sides. You added it.` : `To undo − ${T(B)}, add ${T(B)} to both sides. You took it off.`, moveX = `There is ${termOf(C, 1, v)} on the other side. To move it, ${C > 0 ? 'take it off' : 'add it to'} both sides. You did the opposite.`;
       const top = [p.l, p.r].find(t => t[0] === '/' && isSum(t[1]) && plain_(t[2]) && !plain_(t[1])), br = [p.l, p.r].map(t => brackets(t)[0]).find(Boolean);
       if (top && !C) { // (2x + 1)/3 = 5
         const q = val(top[2]), t = poly(top[1], v), d = D;
+        if (near(at(t, 1), 1)) { const f = onTop(d * q, -at(t, 0)); if (f) return f; }
         if (is((d - at(t, 0)) * q / at(t, 1))) return ['undo', `The whole top is divided by ${T(q)}, so undo that first. You moved the ${T(at(t, 0))} while it was still over ${T(q)}.`];
         if (is((d / q - at(t, 0)) / at(t, 1))) return ['undo', `The top is divided by ${T(q)}. To undo that, multiply both sides by ${T(q)}. You divided.`];
         if (is((d * q + at(t, 0)) / at(t, 1))) return ['undo', at(t, 0) > 0 ? `To undo + ${T(at(t, 0))}, take it off both sides. You added it.` : `To undo − ${T(at(t, 0))}, add it to both sides. You took it off.`];
@@ -638,6 +654,7 @@ const mistake = (() => {
       const fact = factorSlip(A, B) || outSlip(A, B) || (/%/.test(a.said) ? null : cutSlip(A, B)); if (fact) return fact;
       if (nums) {
         const o = orderSlip(a.text, y, a.said); if (o) offer(9.5, 'order', o);
+        const mx = mixedSlip(A, B); if (mx) offer(6.5, ...mx);
         const d = digitSlip(A, B, a, textB); if (d) offer(d[0] === 'negative' ? 7.5 : /exactly|rounded/.test(d[1]) ? 4 : 8.5, ...d);
       }
       let tries = 0;
