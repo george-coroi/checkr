@@ -11,8 +11,12 @@ const LINES = [
   ['v=u+at'], ['0.36×25=9'], ['(2x-1)(x+5)=0'], ['∫(4x+3)dx=2x^(2)+3x+c'], ['5√(3)+2√(3)=7√(3)', `5${rt('<mn>3</mn>')} + 2${rt('<mn>3</mn>')} = 7${rt('<mn>3</mn>')}`],
   ['x=±4'], ['4^(3)=64'], ['f(x)=3x-1'], ['10x+49=119'],
 ];
+// write.html?more : a short second sheet, aimed at signs that get mixed up (5 and s, 9 and a, 4, z and 2). Kept and saved apart
+const MORE = location.search === '?more';
+if (MORE) LINES.splice(0, LINES.length, ['5s+5=20'], ['a+9=4a'], ['4x+4=44'], ['z^(2)-2z=0'], ['9a-s=5'], ['((s+5)/(9))=a', `${fr(n('s+5'), '<mn>9</mn>')} = a`],
+  ['∫4x dx=2x^(2)+c'], ['t+1=7t'], ['b=6q-g'], ['5^(4)=625'], ['y=(4-x)(9+x)'], ['√(a+4)=5', `${rt(n('a+4'))} = 5`]);
 const show = ([want, html]) => up(html || want.replace(/([=<>≤+×÷]|(?<=[\d)a-z])-)/g, ' $1 ')).replace(/-/g, '−');
-const $ = id => document.getElementById(id), canvas = document.querySelector('canvas'), g = canvas.getContext('2d'), KEY = 'follow-through-sheet';
+const $ = id => document.getElementById(id), canvas = document.querySelector('canvas'), g = canvas.getContext('2d'), KEY = MORE ? 'follow-through-sheet-more' : 'follow-through-sheet';
 let all; try { all = JSON.parse(localStorage.getItem(KEY)); } catch { /* start fresh */ }
 if (!Array.isArray(all) || all.length !== LINES.length) all = LINES.map(() => []);
 let at = Math.max(0, all.findIndex(s => !s.length)), live = null, pen = false;
@@ -31,7 +35,7 @@ function draw() {
   $('count').textContent = done ? '' : `${at + 1} of ${LINES.length}`;
   $('later').hidden = done;
   if (done) { try { localStorage.setItem('follow-through-written', 'true'); } catch { /* it will ask again */ } return; }
-  $('ask').innerHTML = `${show(LINES[at])}<small>${at ? '' : 'Forty short lines, so checkr can be taught your writing. '}Write it the way you normally would, at your normal speed.</small>`;
+  $('ask').innerHTML = `${show(LINES[at])}<small>${at ? '' : `${MORE ? 'Twelve' : 'Forty'} short lines, so checkr can be taught your writing. `}Write it the way you normally would, at your normal speed.</small>`;
   const r = $('sheet').getBoundingClientRect(), k = devicePixelRatio || 1;
   canvas.width = r.width * k; canvas.height = r.height * k; canvas.style.width = `${r.width}px`; canvas.style.height = `${r.height}px`;
   g.scale(k, k); g.lineCap = g.lineJoin = 'round'; g.strokeStyle = g.fillStyle = getComputedStyle(document.body).color;
@@ -62,7 +66,7 @@ $('open').onclick = leave;
 $('undo').onclick = () => { all[at].pop(); keep(); draw(); };
 $('clear').onclick = () => { all[at] = []; keep(); draw(); };
 $('share').onclick = async () => {
-  const data = JSON.stringify(LINES.map(([want], i) => ({ want, strokes: all[i] }))), file = new File([data], 'my-writing.json', { type: 'application/json' });
+  const data = JSON.stringify(LINES.map(([want], i) => ({ want, strokes: all[i] }))), file = new File([data], MORE ? 'my-writing-2.json' : 'my-writing.json', { type: 'application/json' });
   if (navigator.canShare?.({ files: [file] })) { try { return await navigator.share({ files: [file] }); } catch (e) { if (e.name === 'AbortError') return; } }
   const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(file), download: file.name }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 };
