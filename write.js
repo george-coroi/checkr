@@ -12,7 +12,7 @@ const LINES = [
   ['x=±4'], ['4^(3)=64'], ['f(x)=3x-1'], ['10x+49=119'],
 ];
 const show = ([want, html]) => up(html || want.replace(/([=<>≤+×÷]|(?<=[\d)a-z])-)/g, ' $1 ')).replace(/-/g, '−');
-const $ = id => document.getElementById(id), canvas = document.querySelector('canvas'), g = canvas.getContext('2d'), KEY = 'checkr-sheet';
+const $ = id => document.getElementById(id), canvas = document.querySelector('canvas'), g = canvas.getContext('2d'), KEY = 'follow-through-sheet';
 let all; try { all = JSON.parse(localStorage.getItem(KEY)); } catch { /* start fresh */ }
 if (!Array.isArray(all) || all.length !== LINES.length) all = LINES.map(() => []);
 let at = Math.max(0, all.findIndex(s => !s.length)), live = null, pen = false;
@@ -29,8 +29,9 @@ function draw() {
   $('work').hidden = done; $('work').style.display = done ? 'none' : 'contents'; $('end').hidden = !done;
   $('progress').max = LINES.length; $('progress').value = at;
   $('count').textContent = done ? '' : `${at + 1} of ${LINES.length}`;
-  if (done) return;
-  $('ask').innerHTML = `${show(LINES[at])}<small>Write this the way you normally would, at your normal speed.</small>`;
+  $('later').hidden = done;
+  if (done) { try { localStorage.setItem('follow-through-written', 'true'); } catch { /* it will ask again */ } return; }
+  $('ask').innerHTML = `${show(LINES[at])}<small>${at ? '' : 'Forty short lines, so checkr can be taught your writing. '}Write it the way you normally would, at your normal speed.</small>`;
   const r = $('sheet').getBoundingClientRect(), k = devicePixelRatio || 1;
   canvas.width = r.width * k; canvas.height = r.height * k; canvas.style.width = `${r.width}px`; canvas.style.height = `${r.height}px`;
   g.scale(k, k); g.lineCap = g.lineJoin = 'round'; g.strokeStyle = g.fillStyle = getComputedStyle(document.body).color;
@@ -53,6 +54,9 @@ canvas.onpointerup = canvas.onpointercancel = e => { if (e.pointerId !== live?.i
 for (const t of ['touchstart', 'touchmove']) canvas.addEventListener(t, e => e.preventDefault(), { passive: false }); // no scrolling, no Scribble
 const go = to => { at = to; draw(); };
 $('next').onclick = () => go(at + 1); $('back').onclick = () => go(at - 1); $('again').onclick = () => go(LINES.length - 1);
+const leave = () => { location.href = 'index.html'; };
+$('later').onclick = () => { try { sessionStorage.setItem('follow-through-later', '1'); } catch { /* fine without */ } leave(); };
+$('open').onclick = leave;
 $('undo').onclick = () => { all[at].pop(); keep(); draw(); };
 $('clear').onclick = () => { all[at] = []; keep(); draw(); };
 $('share').onclick = async () => {

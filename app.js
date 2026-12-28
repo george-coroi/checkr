@@ -267,7 +267,11 @@ function teach(li) {
   if (fresh.length) { letters += fresh.join(''); store('-letters', letters); }
   store('-fixes', [...recall('-fixes', []), { want: right, strokes: li.strokes }].slice(-60));
 }
-$('welcome').onclose = () => store('-welcome', true);
+// Everyone does the writing sheet once (write.html). "Later" puts it off until checkr is next opened
+const sheetDue = () => { try { return !recall('-written', false) && !sessionStorage.getItem(KEY + '-later'); } catch { return false; } };
+const toSheet = () => { location.href = 'write.html'; };
+$('welcome').onclose = () => { store('-welcome', true); if (sheetDue()) toSheet(); };
+$('sheet').onclick = toSheet;
 document.querySelectorAll('[data-mark]').forEach((e, i) => { e.innerHTML = mark_(e.dataset.mark, i); }); // the help shows the real marks
 $('help').onclick = () => { $('menu').hidePopover(); $('guide').showModal(); };
 
@@ -565,5 +569,6 @@ async function setUp() {
   try { await start(); } catch (e) { console.error(e); if (!note) newNote(); toast('Could not open your notes. Close checkr and try again'); }
   setTimeout(net, 300);
   if (!recall('-welcome', false) && notes.every(isEmpty)) $('welcome').showModal();
+  else if (sheetDue()) toSheet();
   if (location.protocol === 'https:') navigator.serviceWorker?.register('sw.js');
 }
