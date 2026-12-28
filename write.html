@@ -6,16 +6,17 @@
 <meta name="robots" content="noindex">
 <title>checkr: your handwriting</title>
 <link rel="icon" href="icon.png">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?180c62f0">
 <style>
   body { min-height: 100dvh; display: grid; grid-template-rows: auto auto auto 1fr auto; gap: 14px; max-width: 1100px; margin: 0 auto; padding: calc(22px + env(safe-area-inset-top)) 24px calc(22px + env(safe-area-inset-bottom)); touch-action: none; }
   header { display: flex; align-items: center; gap: 16px; } header .brand { margin: 0; font-size: 22px; } #count { margin-left: auto; color: var(--soft); font-variant-numeric: tabular-nums; }
   #progress { margin: 0; }
   #ask { margin: 4px 0 0; font: 600 34px/1.4 var(--ui); } #ask math { font-size: 1.1em; } #ask small { display: block; margin-top: 8px; font: 400 16px/1.4 var(--ui); color: var(--soft); }
-  #sheet { position: relative; min-height: 220px; border-radius: 24px; background: var(--paper); box-shadow: 0 0 0 1px var(--rule), var(--drop); overflow: hidden; }
+  #sheet { position: relative; min-height: 150px; border-radius: 24px; background: var(--paper); box-shadow: 0 0 0 1px var(--rule), var(--drop); overflow: hidden; }
   #sheet canvas { position: absolute; inset: 0; touch-action: none; }
   footer { display: flex; gap: 10px; } footer .main { margin-left: auto; min-width: 140px; }
   #end { grid-row: 4; place-self: center; max-width: 460px; text-align: center; } #end h1 { font: 700 28px/1.25 var(--ui); letter-spacing: -.02em; margin: 0 0 8px; } #end p { color: var(--soft); margin: 0 0 20px; }
+  @media (max-height: 560px) { #ask small { display: none; } body { gap: 8px; padding-block: 10px; } } /* a short window: Next must stay in sight */
 </style>
 </head>
 <body class="ready">
@@ -31,6 +32,6 @@
   <p>Your writing is only on this device. To teach checkr with it, save the file and send it to the PC that trains checkr.</p>
   <div class="stack"><button class="main" id="share">Save or send the file</button><button class="quiet" id="open">Open checkr</button><button class="quiet" id="again">Go back and change something</button></div>
 </section>
-<script src="write.js"></script>
+<script src="write.js?2e5e17c9"></script>
 </body>
 </html>

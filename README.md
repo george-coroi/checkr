@@ -15,6 +15,8 @@ Checking is plain maths (`engine.js`), with no AI. When a line is wrong, `why.js
 
 Topics it follows are listed, with examples, in `topics.test.mjs`.
 
+Before publishing, run `node stamp.mjs`: it makes each page name the exact version of its files, so an iPad can never run an old page with new code.
+
 Tests: `node engine.test.mjs`, `node topics.test.mjs`, `node school.test.mjs` (right working must never be questioned), `node why.test.mjs` (the right mistake is named and the answer is never given away), `node line.test.mjs`, `node calc.test.mjs` and `node scripts.test.mjs`. Retraining: see `train/line/README.md`.
 
 ## Handwriting data

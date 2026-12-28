@@ -271,7 +271,7 @@ function teach(li) {
 const sheetDue = () => { try { return !recall('-written', false) && !sessionStorage.getItem(KEY + '-later'); } catch { return false; } };
 const toSheet = () => { location.href = 'write.html'; };
 $('welcome').onclose = () => { store('-welcome', true); if (sheetDue()) toSheet(); };
-$('sheet').onclick = toSheet;
+$('sheet')?.addEventListener('click', toSheet); // an older saved page may not have the button yet
 document.querySelectorAll('[data-mark]').forEach((e, i) => { e.innerHTML = mark_(e.dataset.mark, i); }); // the help shows the real marks
 $('help').onclick = () => { $('menu').hidePopover(); $('guide').showModal(); };
 
