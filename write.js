@@ -44,11 +44,13 @@ canvas.onpointerdown = e => {
   if (live || (pen && e.pointerType === 'touch')) return; // a palm, once the Pencil has been used
   live = { id: e.pointerId, type: e.pointerType, s: [point(e)] };
   try { canvas.setPointerCapture(e.pointerId); } catch { /* fine without */ }
-  all[at].push(live.s); dot(live.s, 0);
+  live.raw = [...live.s]; all[at].push(live.s); dot(live.s, 0);
 };
 canvas.onpointermove = e => {
   if (e.pointerId !== live?.id) return;
-  for (const p of e.getCoalescedEvents?.().length ? e.getCoalescedEvents() : [e]) { const q = point(p), l = live.s.at(-1); if (q[0] !== l[0] || q[1] !== l[1]) { live.s.push(q); dot(live.s, live.s.length - 1); } }
+  const got = (e.getCoalescedEvents?.().length ? e.getCoalescedEvents() : [e]).map(point), more = got.slice(overlap(live.raw, got));
+  live.raw.push(...more);
+  for (const q of more) { const l = live.s.at(-1); if (q[0] !== l[0] || q[1] !== l[1]) { live.s.push(q); dot(live.s, live.s.length - 1); } }
 };
 canvas.onpointerup = canvas.onpointercancel = e => { if (e.pointerId !== live?.id) return; live = null; keep(); draw(); };
 for (const t of ['touchstart', 'touchmove']) canvas.addEventListener(t, e => e.preventDefault(), { passive: false }); // no scrolling, no Scribble

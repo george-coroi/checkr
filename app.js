@@ -43,7 +43,7 @@ function addRow(text = '', after = null, strokes = []) {
   const box = li.querySelector('input');
   box.value = text;
   after ? after.after(li) : page.append(li);
-  li.strokes = strokes;
+  li.strokes = strokes.map(once);
   inkPad(li); onScreen.observe(li);
   return box;
 }
@@ -226,7 +226,7 @@ function inkPad(li) {
     if (tool === 'eraser') return rub(li, at(e));
     const first = at(e);
     if (colour) { first[2] ??= null; first[3] = colour; }
-    live.stroke = [first];
+    live.stroke = [first]; live.raw = [first.slice(0, 2)];
     li.strokes = [...li.strokes, live.stroke];
     trace(context(li), live.stroke);
   });
@@ -234,8 +234,9 @@ function inkPad(li) {
     if (live?.li !== li || e.pointerId !== live.id) return;
     if (e.pointerType === 'pen') penAt = e.timeStamp;
     const s = live.stroke, from = s?.length;
-    for (const p of e.getCoalescedEvents?.().length ? e.getCoalescedEvents() : [e]) {
-      const q = at(p);
+    let got = (e.getCoalescedEvents?.().length ? e.getCoalescedEvents() : [e]).map(at);
+    if (s) { got = got.slice(overlap(live.raw, got)); live.raw.push(...got.map(q => q.slice(0, 2))); }
+    for (const q of got) {
       if (!s) rub(li, q);
       else if (Math.hypot(q[0] - s.at(-1)[0], q[1] - s.at(-1)[1]) > 1) {
         if (q[2] != null && s.at(-1)[2] != null) q[2] = Math.round((s.at(-1)[2] * 0.6 + q[2] * 0.4) * 100) / 100; // pressure jumps about; ink should not
