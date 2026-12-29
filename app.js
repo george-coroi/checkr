@@ -42,6 +42,7 @@ function addRow(text = '', after = null, strokes = []) {
   li.innerHTML = '<span class="pen"></span><div class="ink"><canvas></canvas></div><input autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="next"><div class="say" role="status"></div>';
   const box = li.querySelector('input');
   box.value = text;
+  box.readOnly = tool !== 'keyboard';
   after ? after.after(li) : page.append(li);
   li.strokes = strokes.map(once);
   inkPad(li); onScreen.observe(li);
@@ -120,10 +121,24 @@ addEventListener('touchcancel', () => { tap = null; }, { passive: true });
 
 // ---------- pen ----------
 
-let reader = null; // it takes most of a second to unpack, so the page comes first
-const net = () => reader ??= loadReader(READER);
+// The reader runs in a worker (see reader.worker.js): a read takes long enough to break a stroke
+let reader = null, jobN = 0;
+const jobs = new Map();
+function worker() {
+  if (reader) return reader;
+  reader = new Worker('reader.worker.js?17498131');
+  reader.onmessage = ({ data }) => { jobs.get(data.id)?.(data.got); jobs.delete(data.id); };
+  reader.onerror = () => { // try afresh next time
+    reader.terminate(); reader = null;
+    for (const done of jobs.values()) done(null);
+    jobs.clear(); toast('Could not read that. Close checkr and try again');
+  };
+  return reader;
+}
+const ask = line => new Promise(done => { jobs.set(++jobN, done); worker().postMessage({ id: jobN, ...line }); });
 let letters = recall('-letters', 'xy'); // the letters you use; others are taken to be numbers unless it is sure
 const isMaths = s => { try { parse(s); return true; } catch { return false; } };
+let penUp = -1e9; // when the Pencil last left the page
 let penSeen = recall('-pencil', false), live = null; // live: the stroke or rub-out in progress
 
 function context(li) {
@@ -163,24 +178,36 @@ function draw(li) {
   }
 }
 
-function reading(li) {
+async function reading(li) {
   // The lines above say which letters are in play, and what this one is likely to say
   const before = [];
   for (let up = li.previousElementSibling, gap = 0; up && gap < 2; up = up.previousElementSibling) { const t = up.querySelector('input').value; if (t) { before.push(t); gap = 0; } else gap++; }
   const above = before[0], used = before.flatMap(t => [...lettersIn(t), ...(t.includes('∫') ? 'c' : '')]).join('');
-  const got = readLine(net(), li.strokes, letters + used, isMaths, t => (!!above && follows(above, t, true)) || isTrue(t));
-  return { ...got, text: finish(got.text
+  const got = await ask({ strokes: li.strokes, known: letters + used, above });
+  return got && { ...got, text: finish(got.text
     .replace(/\(\((\d+|[a-z])\)\//g, '($1/').replace(/\/\((\d+|[a-z])\)\)/g, '/$1)') // ((3)/(7)) reads better as 3/7
     .replace(/(^|=)\(([\da-z]+\/[\da-z]+)\)(?=$|=)/g, '$1$2')
     .replace(/\^\((\d+)\)/g, (_, d) => [...d].map(c => '⁰¹²³⁴⁵⁶⁷⁸⁹'[c]).join(''))) };
 }
+// Nothing on the page may move or change while the Pencil is writing, so results wait for a pause
+const HOLD = 250;
+const atRest = () => new Promise(done => (function look() { live || performance.now() - penUp < HOLD ? setTimeout(look, HOLD) : done(); })());
 function readInk(li) {
-  const got = reading(li);
-  li.sure = got.sure; li.aside = !!got.aside; li.pending = false;
-  li.querySelector('input').value = li.was = got.text;
-  fill();
-  now = snap(); // reading belongs to the stroke, so it is not a step of its own
-  edited(li);
+  const sent = li.strokes, box = li.querySelector('input'), was = box.value;
+  if (li.job && li.sent === sent) return li.job;
+  li.sent = sent;
+  return li.job = reading(li).then(async got => {
+    await atRest();
+    if (li.sent === sent) li.job = null;
+    if (!got || li.strokes !== sent || !li.isConnected) return; // written on, rubbed out or gone since
+    li.pending = false;
+    if (box.value !== was) return; // corrected by hand in the meantime
+    li.sure = got.sure; li.aside = !!got.aside;
+    box.value = li.was = got.text;
+    fill();
+    now = snap(); // reading belongs to the stroke, so it is not a step of its own
+    edited(li);
+  });
 }
 
 // Drops a finger's half-made mark when it turns out to be a tap or a scroll
@@ -219,6 +246,7 @@ function inkPad(li) {
     if (live || e.button > 0 || (penSeen && e.pointerType === 'touch')) return;
     if (document.activeElement.matches('input')) document.activeElement.blur();
     if (typed) commit();
+    if (e.pointerType === 'pen') penAt = e.timeStamp;
     clearTimeout(li.wait);
     page.classList.remove('empty');
     live = { li, id: e.pointerId, type: e.pointerType, before: li.strokes, stroke: null };
@@ -249,6 +277,7 @@ function inkPad(li) {
     if (live?.li !== li || e.pointerId !== live.id) return;
     if (e.type === 'pointercancel' && live.type === 'touch') return dropStroke();
     const { before } = live; live = null;
+    if (e.pointerType === 'pen') penAt = penUp = e.timeStamp;
     draw(li);
     if (li.strokes !== before) { li.pending = true; commit(); edited(li); }
     if (li.pending) li.wait = setTimeout(readInk, 600, li);
@@ -281,6 +310,7 @@ function setTool(t) {
   document.body.classList.toggle('pen-mode', t !== 'keyboard');
   for (const b of document.querySelectorAll('[data-tool]')) b.setAttribute('aria-pressed', b.dataset.tool === t);
   store('-pen', t !== 'keyboard');
+  inputs().forEach(lock); lock($('title'));
   fill(); redraw(); refresh();
 }
 document.querySelectorAll('[data-ink]').forEach(b => b.onclick = () => {
@@ -295,6 +325,29 @@ addEventListener('resize', () => { fill(); redraw(); });
 let pageWidth = 0;
 new ResizeObserver(([e]) => { if (e.contentRect.width !== pageWidth) { pageWidth = e.contentRect.width; redraw(); } }).observe(page);
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { redraw(); list(); });
+
+// A resting hand must not scroll the page. It has to be decided as the touch lands: Safari cannot stop a scroll later.
+const PALM_AFTER = 800; // ms after the Pencil in which a touch is taken for the writing hand
+const PALM_SIZE = 40; // a touch this wide is a palm, not a fingertip. A guess until tried on an iPad
+function rest(e) {
+  if (tool === 'keyboard' || !penSeen || e.target.closest('button, input, a')) return;
+  const writing = live?.type === 'pen' || e.timeStamp - penUp < PALM_AFTER;
+  if (writing || [...e.changedTouches].some(t => t.touchType === 'stylus' || t.radiusX > PALM_SIZE)) e.preventDefault();
+}
+for (const type of ['touchstart', 'touchmove']) document.querySelector('main').addEventListener(type, rest, { passive: false });
+
+// Apple's Scribble writes into any box it can type in, so in pen mode the boxes open only to a finger, mouse or key
+let by = '';
+const lock = box => { box.readOnly = tool !== 'keyboard'; };
+const writable = e => e.target.matches?.('li input, #title');
+addEventListener('pointerdown', e => { by = e.pointerType; }, true);
+addEventListener('click', e => {
+  const box = e.target;
+  if (!writable(e) || !box.readOnly || by === 'pen') return;
+  box.readOnly = false; box.blur(); box.focus(); // focusing again, inside the tap, brings up the keyboard
+}, true);
+addEventListener('keydown', e => { if (writable(e) && (e.key.length === 1 || e.key === 'Backspace')) e.target.readOnly = false; }, true);
+addEventListener('focusout', e => { if (writable(e)) setTimeout(() => { if (document.activeElement !== e.target) lock(e.target); }); });
 
 // ---------- checking ----------
 
@@ -375,8 +428,16 @@ function edited(li = null) {
 }
 function clear(li) {
   if (!li.strokes.length) return true;
-  if (li.sure === undefined) { const got = reading(li); li.sure = got.sure || got.text !== li.querySelector('input').value; } // corrected by hand
-  return li.sure;
+  if (li.sure === undefined && !li.checking) { // saved earlier, or corrected by hand: read it again to see
+    const box = li.querySelector('input'), was = box.value;
+    li.checking = true;
+    reading(li).then(async got => {
+      await atRest();
+      li.checking = false;
+      if (got && li.isConnected) { li.sure = got.sure || got.text !== was; refresh(); }
+    });
+  }
+  return !!li.sure;
 }
 // Has it been read for certain, along with the line it follows, and are both finished?
 function settled(li) {
@@ -448,9 +509,11 @@ function refresh() {
     nudge(li, m, key);
   });
 }
-$('check').onclick = () => {
+$('check').onclick = async () => {
   document.activeElement.blur();
-  rows().forEach(li => { if (li.pending) { clearTimeout(li.wait); readInk(li); } });
+  const unread = rows().filter(li => li.pending);
+  if (unread.length) toast('Reading…');
+  await Promise.all(unread.map(li => { clearTimeout(li.wait); return readInk(li); }));
   document.body.classList.add('reading');
   checked = true; refresh();
   const first = page.querySelector('.wrong, .note');
@@ -525,6 +588,7 @@ function symbol(text) {
     if (tool !== 'keyboard') setTool('keyboard');
     box.focus();
   }
+  box.readOnly = false;
   document.execCommand('insertText', false, text);
 }
 function showSymbols(open) {
@@ -568,7 +632,7 @@ async function setUp() {
   buttons(); tally();
   calculator(recall('-calc-open', false));
   try { await start(); } catch (e) { console.error(e); if (!note) newNote(); toast('Could not open your notes. Close checkr and try again'); }
-  setTimeout(net, 300);
+  setTimeout(worker, 300);
   if (!recall('-welcome', false) && notes.every(isEmpty)) $('welcome').showModal();
   else if (sheetDue()) toSheet();
   if (location.protocol === 'https:') navigator.serviceWorker?.register('sw.js');
