@@ -22,3 +22,5 @@ Tests: `node engine.test.mjs`, `node topics.test.mjs`, `node school.test.mjs` (r
 ## Handwriting data
 
 The reader learnt from [MathWriting](https://arxiv.org/abs/2404.10690) by Google Research (CC BY-NC-SA 4.0), the training half of [CROHME 2023](https://zenodo.org/records/8428035) (Nantes Université, RIT, ISICAL, TUAT and Luleå, CC BY-NC-SA 3.0) and UJI Pen Characters v2 from the UCI Machine Learning Repository (CC BY 4.0). Because of the first two, `line.model.js` is shared under CC BY-NC-SA 4.0 and may not be used commercially.
+
+It also learnt from the [write-math symbol data](https://www.martin-thoma.de/write-math/data/) by Martin Thoma, under the [Open Database Licence (ODbL) 1.0](https://opendatacommons.org/licenses/odbl/1-0/).
