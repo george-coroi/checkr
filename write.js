@@ -15,8 +15,15 @@ const LINES = [
 const MORE = location.search === '?more';
 if (MORE) LINES.splice(0, LINES.length, ['5s+5=20'], ['a+9=4a'], ['4x+4=44'], ['z^(2)-2z=0'], ['9a-s=5'], ['((s+5)/(9))=a', `${fr(n('s+5'), '<mn>9</mn>')} = a`],
   ['∫4x dx=2x^(2)+c'], ['t+1=7t'], ['b=6q-g'], ['5^(4)=625'], ['y=(4-x)(9+x)'], ['√(a+4)=5', `${rt(n('a+4'))} = 5`]);
+// write.html?maths : GCSE and A-level lines, heavy on capitals, trig and long lines
+const MATHS = location.search === '?maths';
+if (MATHS) LINES.splice(0, LINES.length, ['A=((1)/(2))bh', `A = ${fr(n('1'), n('2'))}bh`], ['V=πr^(2)h'], ['sin^(2)(x)+cos^(2)(x)=1'], ['tan(x)=((sin(x))/(cos(x)))', `tan(x) = ${fr('<mi>sin(x)</mi>', '<mi>cos(x)</mi>')}`],
+  ['P(A)+P(B)=1'], ['F=ma'], ['E=mc^(2)'], ['ln(x+4)=2'], ['log(AB)=log(A)+log(B)'], ['y=3e^(2x)'], ['((dy)/(dx))=6e^(2x)', `${fr('<mi>d</mi><mi>y</mi>', '<mi>d</mi><mi>x</mi>')} = 6e^(2x)`], ['∫5x^(4)dx=x^(5)+C'],
+  ['S=((a(1-r^(n)))/(1-r))', `S = ${fr('<mi>a</mi><mo>(</mo><mn>1</mn><mo>−</mo><msup><mi>r</mi><mi>n</mi></msup><mo>)</mo>', n('1−r'))}`], ['R=√(3^(2)+4^(2))', `R = ${rt('<msup><mn>3</mn><mn>2</mn></msup><mo>+</mo><msup><mn>4</mn><mn>2</mn></msup>')}`],
+  ['2cos(2θ)-1=0'], ['|x-3|≤7'], ['v^(2)=u^(2)+2as'], ['s=ut+((1)/(2))at^(2)', `s = ut + ${fr(n('1'), n('2'))}at<sup>2</sup>`], ['3x^(3)-4x^(2)+7x-12=0'], ['(x+1)(x-2)(x+5)=0'],
+  ['BC=AC-AB'], ['C=2πr'], ['y-y=m(x-x)'], ['12x+5y-7=3x-2y+40']);
 const show = ([want, html]) => up(html || want.replace(/([=<>≤+×÷]|(?<=[\d)a-z])-)/g, ' $1 ')).replace(/-/g, '−');
-const $ = id => document.getElementById(id), canvas = document.querySelector('canvas'), g = canvas.getContext('2d'), KEY = MORE ? 'follow-through-sheet-more' : 'follow-through-sheet';
+const $ = id => document.getElementById(id), canvas = document.querySelector('canvas'), g = canvas.getContext('2d'), KEY = MATHS ? 'follow-through-sheet-maths' : MORE ? 'follow-through-sheet-more' : 'follow-through-sheet';
 let all; try { all = JSON.parse(localStorage.getItem(KEY)); } catch { /* start fresh */ }
 if (!Array.isArray(all) || all.length !== LINES.length) all = LINES.map(() => []);
 let at = Math.max(0, all.findIndex(s => !s.length)), live = null, pen = false;
@@ -35,7 +42,7 @@ function draw() {
   $('count').textContent = done ? '' : `${at + 1} of ${LINES.length}`;
   $('later').hidden = done;
   if (done) { try { localStorage.setItem('follow-through-written', 'true'); } catch { /* it will ask again */ } return; }
-  $('ask').innerHTML = `${show(LINES[at])}<small>${at ? '' : `${MORE ? 'Twelve' : 'Forty'} short lines, so checkr can be taught your writing. `}Write it the way you normally would, at your normal speed.</small>`;
+  $('ask').innerHTML = `${show(LINES[at])}<small>${at ? '' : `${MATHS ? 'Twenty-four' : MORE ? 'Twelve' : 'Forty'} short lines, so checkr can be taught your writing. `}Write it the way you normally would, at your normal speed.</small>`;
   const r = $('sheet').getBoundingClientRect(), k = devicePixelRatio || 1;
   canvas.width = r.width * k; canvas.height = r.height * k; canvas.style.width = `${r.width}px`; canvas.style.height = `${r.height}px`;
   g.scale(k, k); g.lineCap = g.lineJoin = 'round'; g.strokeStyle = g.fillStyle = getComputedStyle(document.body).color;
@@ -66,7 +73,7 @@ $('open').onclick = leave;
 $('undo').onclick = () => { all[at].pop(); keep(); draw(); };
 $('clear').onclick = () => { all[at] = []; keep(); draw(); };
 $('share').onclick = async () => {
-  const data = JSON.stringify(LINES.map(([want], i) => ({ want, strokes: all[i] }))), file = new File([data], MORE ? 'my-writing-2.json' : 'my-writing.json', { type: 'application/json' });
+  const data = JSON.stringify(LINES.map(([want], i) => ({ want, strokes: all[i] }))), file = new File([data], MATHS ? 'my-writing-3.json' : MORE ? 'my-writing-2.json' : 'my-writing.json', { type: 'application/json' });
   if (navigator.canShare?.({ files: [file] })) { try { return await navigator.share({ files: [file] }); } catch (e) { if (e.name === 'AbortError') return; } }
   const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(file), download: file.name }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 };
