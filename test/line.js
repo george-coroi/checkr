@@ -214,10 +214,11 @@ function written_(net, ids) {
 }
 // ---------- one line, read ----------
 
-const NEVER = /[[\]!'ΣΔ∞]/; // things the checker has no use for by hand
+const NEVER = /[!'ΣΔ∞]/; // things the checker has no use for by hand
 const SPECK = 9;     // pixels
 const RARE = 3.5;     // how unlikely a letter is that has not been used on this device: an s is usually a 5
 const CAPITAL = 5;    // the same for a capital: an X is usually an x
+const SQUARE = 3;     // and for square brackets
 const GREEK = 5;      // the same for α, β, λ and μ: an α is usually an a or an x
 const SUB = 5;        // the same for small signs below the line, as in x₁
 const DOUBT_K = 6.5;  // a scruffy x is easily taken for a k, and x is far commoner
@@ -250,15 +251,13 @@ function readLine(net, strokes, known, valid, fits) {
 }
 // Signs that go round the maths: ∴ at the front, and the ring in 30°, which looks like a power of 0
 const signs_ = s => s.replace(/\^\(¤\)/g, '°').replace(/(?<![\d.])(?!100?\^)(\d{2,}(?:\.\d+)?)\^\(0\)/g, '$1°').replace(/^¤/, '∴');
-// C and c, X and x look the same by hand, so go by the one already in use
-const sameCase = (s, known) => s.replace(/[CKOPSUVWXYZ]/g, c => !known.includes(c) && known.includes(c.toLowerCase()) ? c.toLowerCase() : c);
 function choose(net, views, known, valid, fits) {
   const allow = net.allow ??= net.tokens.map(c => !NEVER.test(c));
   const seen = new Map();
   for (const { y, T } of views) for (const { ids, score } of readings(net, y, T, allow, 24)) {
-    const text = sameCase(signs_(written_(net, ids)), known).replace(/([\d)])x(?=\d)/g, '$1×').replace(/·/g, '×').replace(/([\d)])\.(?=[a-z])/g, '$1, ');
+    const text = signs_(written_(net, ids)).replace(/([\d)])x(?=\d)/g, '$1×').replace(/·/g, '×').replace(/([\d)])\.(?=[a-z])/g, '$1, ');
     const odd = [...lettersIn(text)].filter(c => !known.includes(c)).reduce((sum, c) => sum + (c === '_' ? SUB : c > 'z' ? GREEK : c === 'k' ? DOUBT_K : c < 'a' ? CAPITAL : RARE), 0);
-    const habit = net.habits ? USUAL * usual(net.habits, ids.map(i => net.tokens[i] === '·' ? '×' : net.tokens[i]).join('')) + LENGTH * ids.length : 0;
+    const habit = (net.habits ? USUAL * usual(net.habits, ids.map(i => net.tokens[i] === '·' ? '×' : net.tokens[i]).join('')) + LENGTH * ids.length : 0) - (text.includes('[') || text.includes(']') ? SQUARE : 0);
     seen.set(text, Math.max(seen.get(text) ?? -Infinity, score + habit - odd));
   }
   const all = [...seen].sort((a, b) => b[1] - a[1]), good = all.filter(([t]) => valid(t));
