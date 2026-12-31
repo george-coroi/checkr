@@ -15,7 +15,7 @@
   --drop: 0 8px 28px light-dark(rgb(0 0 0 / .13), rgb(0 0 0 / .45));
   --glass: blur(22px) saturate(180%);
   --ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
-  --ease: cubic-bezier(.32, .72, 0, 1); --side: 330px; --left: 0px; --kb: 0px;
+  --ease: cubic-bezier(.32, .72, 0, 1); --side: 330px; --left: 0px; --kb: 0px; --qs: 62px;
 }
 * { box-sizing: border-box; }
 html { isolation: isolate; scrollbar-color: light-dark(#c4c4c9, #55555b) transparent; scrollbar-width: thin; background: var(--paper); scroll-padding: 100px 0 160px; }
@@ -132,7 +132,7 @@ body:not(.calc) #calc { scale: .4; opacity: 0; visibility: hidden; }
 #calc-out.nothing { opacity: .35; }
 
 /* ---------- the page ---------- */
-main { padding: calc(74px + env(safe-area-inset-top)) 0 calc(170px + env(safe-area-inset-bottom)) var(--left); transition: padding-left .4s var(--ease); }
+main { padding: calc(74px + env(safe-area-inset-top)) 0 calc(170px + env(safe-area-inset-bottom)) calc(var(--left) + var(--qs)); transition: padding-left .4s var(--ease); }
 #when { margin: 0; text-align: center; color: var(--soft); font-size: 14px; }
 #title { display: block; width: calc(100% - 92px); margin: 6px 24px 23px 68px; padding: 4px 0; font: 700 30px/1.25 var(--ui); letter-spacing: -.02em; }
 #title:focus { outline: 0; }
@@ -170,17 +170,28 @@ li input:focus { outline: 0; }
 @keyframes appear { from { opacity: 0; } }
 .wrong:not(.soft) input { text-decoration: underline wavy 1.5px var(--wrong); text-underline-offset: 6px; }
 
-.ink { display: none; height: 128px; }
-canvas { width: 100%; height: 100%; display: block; touch-action: pan-y; cursor: crosshair; -webkit-touch-callout: none; }
-.pen-mode .ink { display: block; grid-column: 2; position: relative; }
-.pen-mode .empty li:first-child .ink::before { content: "Write your first line here"; position: absolute; inset: 0 0 23px 13px; display: grid; align-items: center; font-size: 22px; color: var(--soft); pointer-events: none; }
-.pen-mode li { box-shadow: inset 0 -1px var(--rule); }
-.pen-mode.squared li { box-shadow: inset 0 -1px light-dark(#bccde2, #38425a); }
-.pen-mode .pen { grid-row: 1; align-self: center; margin-top: 0; }
-.pen-mode li input { display: none; grid-column: 2; height: 32px; padding-bottom: 0; font-size: 17px; color: var(--soft); }
+/* One sheet of ink, with each line's mark and words laid over its own writing */
+#desk { position: relative; }
+#ink { display: none; position: absolute; inset: 0 0 auto 55px; width: calc(100% - 55px); height: 100%; touch-action: pan-y; cursor: crosshair; -webkit-touch-callout: none; }
+.pen-mode #desk { height: var(--desk, 60vh); } .pen-mode #ink { display: block; }
+.pen-mode ol { height: 100%; pointer-events: none; }
+.pen-mode #desk:has(.empty)::before { content: "Write your first line here"; position: absolute; left: 68px; top: 18px; font-size: 22px; color: var(--soft); pointer-events: none; }
+.pen-mode li { position: absolute; inset: var(--top, 0) 0 auto; height: var(--tall, 32px); }
+.pen-mode .pen { align-self: center; margin-top: 0; }
+.pen-mode li :is(button, input), .pen-mode :is(.wrong, .note) .pen { pointer-events: auto; }
+.pen-mode li input { display: none; position: absolute; left: var(--x, 68px); top: var(--y, 100%); width: calc(100% - var(--x, 68px)); height: 32px; padding: 0 12px 0 0; font-size: 17px; color: var(--soft); }
 .pen-mode.reading li input, .pen-mode li.typed input, .pen-mode :is(.unread, .wrong, .note, .shown) input { display: block; }
 .pen-mode.reading li.blank input { display: none; }
 .pen-mode li input:focus { color: var(--text); }
+.pen-mode .query .pen button { top: calc(50% - 22px); }
+.pen-mode .say:not(:empty) { position: absolute; z-index: 3; left: 62px; top: calc(100% + var(--gap, 42px)); max-width: min(560px, calc(100% - 76px)); padding: 8px 14px; align-items: center; border-radius: 18px; background: var(--paper); box-shadow: var(--rim), var(--drop); pointer-events: auto; }
+.pen-mode .say p { top: 0; line-height: 26px; padding: 4px 0; } .pen-mode .say button { margin: 0; }
+.pen-mode .hush .say { display: none; }
+
+/* ---------- questions ---------- */
+#questions { position: fixed; z-index: 5; left: calc(var(--left) + 8px); top: calc(74px + env(safe-area-inset-top)); max-height: calc(100dvh - 190px); overflow-y: auto; scrollbar-width: none; display: grid; gap: 2px; padding: 4px; transition: left .4s var(--ease); }
+#questions button { width: 44px; height: 44px; border-radius: 22px; font: 600 17px var(--ui); color: var(--soft); }
+#questions [aria-current] { color: var(--on-accent); background: var(--accent); }
 
 /* ---------- tools ---------- */
 .dock { position: fixed; z-index: 5; inset: auto 14px calc(14px + env(safe-area-inset-bottom) + var(--kb)) calc(14px + var(--left)); width: fit-content; max-width: calc(100vw - 28px - var(--left)); margin: 0 auto; padding: 6px; border-radius: 32px; transition: left .4s var(--ease); }
@@ -240,6 +251,7 @@ dialog p { margin: 0 0 8px; color: var(--soft); }
 
 /* On a wide screen the page moves over for the calculator, instead of hiding behind it */
 main { transition: padding .4s var(--ease); }
+@media (max-width: 560px) { :root { --qs: 56px; } #questions { left: 4px; } }
 @media (min-width: 1000px) { .calc:not(.side, .calc-moved) main { padding-right: 372px; } }
 @media (min-width: 1300px) { .calc.side:not(.calc-moved) main { padding-right: 372px; } }
 

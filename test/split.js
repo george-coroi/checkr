@@ -7,6 +7,8 @@ const BELOW = .95;  // how far the bottom of a fraction may sit from its line
 const LEFT = .7;    // a new line starts at least this far back to the left
 const UNDER = -.5;  // and its middle is at least this far below the foot of the last one (-.7 joins lines that are written tight)
 const MEET = .25;   // a cut-off bit this level with a line belongs to it
+const CLEAR = .8;
+const FAR = 1.2;     // but not from further away than this
 const SMALL = .5;   // anything smaller than this is never a line of its own
 function splitLines(strokes) {
   if (!strokes.length) return [];
@@ -32,7 +34,8 @@ function splitLines(strokes) {
     if (!now) { now = { ids: [], box: [...b] }; lines.push(now); return join(now, i); }
     const left = b[0] < now.box[2] - LEFT * H || now.box[2] - now.box[0] < 1.5 * H && b[0] < now.box[2];
     const mid = (b[1] + b[3]) / 2, under = mid > near(now, i) - UNDER * H && b[3] > near(now, i) + .1 * H;
-    if (left && under && !fraction(now, i)) { // a fresh start lower down, unless it belongs to a line that is there already
+    const clear = b[1] > now.box[3] + CLEAR * H; // well below everything in the line, wherever it starts
+    if ((left && under || clear) && !fraction(now, i)) { // a fresh start lower down, unless it belongs to a line that is there already
       const there = lines.filter(l => l !== now && level(l, i) > .6)[0];
       if (there) return join(now = there, i);
       now = { ids: [], box: [...b] }; lines.push(now); return join(now, i);
@@ -46,7 +49,7 @@ function splitLines(strokes) {
     again = false;
     for (const p of [...lines].sort((p, q) => p.ids.length - q.ids.length)) {
       const ph = Math.max(p.box[3] - p.box[1], .3 * H), size = Math.max(p.box[3] - p.box[1], p.box[2] - p.box[0]);
-      const fit = q => { const s = shared(p.box[1], p.box[3], q.box[1], q.box[3]); return s > 0 || size > SMALL * H ? s / Math.min(ph, q.box[3] - q.box[1] || 1) : MEET + 1 + s / H; };
+      const fit = q => { const s = shared(p.box[1], p.box[3], q.box[1], q.box[3]); return s > 0 || size > SMALL * H ? s / Math.min(ph, q.box[3] - q.box[1] || 1) : s > -FAR * H ? MEET + 1 + s / H : -1; };
       const q = lines.filter(q => q !== p).sort((x, y) => fit(y) - fit(x))[0];
       if (!q || fit(q) < MEET) continue;
       for (const i of p.ids) join(q, i);

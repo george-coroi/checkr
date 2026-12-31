@@ -1,5 +1,5 @@
 // The library: every note is its own record in the browser's database (IndexedDB), on this device only.
-// {id, title, folder, made, edited, deleted, lines: ['2x = 4', ...], ink: [[stroke, ...], ...]}
+// {id, title, folder, made, edited, deleted, qs: [{lines: ['2x = 4', ...], ink: [[stroke, ...], ...]}, ...], q}   q: the question that is open
 
 const BIN = '\u0000bin', DAY = 864e5;
 let notes = [], note = null, folder = null, folders = recall('-folders', []), db = null, saving = null;
@@ -29,8 +29,16 @@ async function flush() {
 addEventListener('visibilitychange', () => { if (document.hidden) flush(); });
 addEventListener('pagehide', flush);
 
-const isEmpty = n => !n.title && !n.lines.some(Boolean) && !n.ink.some(k => k.length);
-const nameOf = n => n.title || n.lines.find(Boolean) || 'New Note';
+const noWork = q => !q.lines.some(Boolean) && !q.ink.some(k => k.length);
+const isEmpty = n => !n.title && n.qs.every(noWork);
+const nameOf = n => n.title || n.qs.flatMap(q => q.lines).find(Boolean) || 'New Note';
+// Notes from when a note was one list of 128-pixel boxes: each box's ink moves to where it was on the page
+function modern(n) {
+  if (n.qs) return n;
+  n.qs = [{ lines: n.lines, ink: n.ink.map((k, i) => k.map(s => s.map(([x, y, ...more]) => [x, y + i * 128, ...more]))) }]; n.q = 0;
+  delete n.lines; delete n.ink;
+  return n;
+}
 
 // The empty lines at the bottom of the page are not part of the note
 function trim(lines, ink) {
@@ -40,11 +48,35 @@ function trim(lines, ink) {
 // Called whenever the page is redrawn; only a real change counts as an edit
 function keep(allLines, allInk) {
   if (!note) return;
-  const [lines, ink] = trim(allLines, allInk);
-  const same = lines.length === note.lines.length && lines.every((l, i) => l === note.lines[i] && ink[i] === note.ink[i]);
+  const [lines, ink] = trim(allLines, allInk), q = note.qs[note.q];
+  const same = lines.length === q.lines.length && lines.every((l, i) => l === q.lines[i] && ink[i] === q.ink[i]);
   if (same) return;
-  note.lines = lines; note.ink = ink; note.edited = Date.now();
+  q.lines = lines; q.ink = ink; note.edited = Date.now();
   save(note);
+}
+
+// ---------- questions ----------
+
+// The numbers down the side. Each question has its own page, so a line is only ever checked against its own question
+function numbers() {
+  const add = el('button', '+', () => openQuestion(noWork(note.qs.at(-1)) ? note.qs.length - 1 : note.qs.push({ lines: [''], ink: [[]] }) - 1));
+  add.setAttribute('aria-label', 'Next question');
+  $('questions').replaceChildren(...note.qs.map((_, i) => {
+    const b = el('button', i + 1, () => openQuestion(i));
+    b.setAttribute('aria-label', `Question ${i + 1}`);
+    if (i === note.q) { b.setAttribute('aria-current', 'true'); }
+    return b;
+  }), add);
+  $('questions').querySelector('[aria-current]').scrollIntoView({ block: 'nearest' });
+  $('questions').inert = !!note.deleted;
+}
+function openQuestion(i) {
+  if (i === note.q) return;
+  if (typed) commit();
+  dropStroke();
+  if (noWork(note.qs[note.q]) && note.qs.length > 1 && note.q !== i) { note.qs.splice(note.q, 1); if (i > note.q) i--; } // an empty question is not kept
+  note.q = i; save(note);
+  showPage(note);
 }
 
 function openNote(n) {
@@ -70,7 +102,7 @@ function erase(n) {
 function newNote() {
   if (note && isEmpty(note) && !note.deleted) return openNote(note);
   const at = Date.now();
-  const n = { id: `${at}-${Math.random().toString(36).slice(2, 8)}`, title: '', folder: folder === BIN ? null : folder, made: at, edited: at, deleted: 0, lines: [''], ink: [[]] };
+  const n = { id: `${at}-${Math.random().toString(36).slice(2, 8)}`, title: '', folder: folder === BIN ? null : folder, made: at, edited: at, deleted: 0, qs: [{ lines: [''], ink: [[]] }], q: 0 };
   notes.push(n);
   if (folder === BIN) folder = null;
   openNote(n);
@@ -78,7 +110,7 @@ function newNote() {
 const shown = () => {
   const q = $('find').value.trim().toLowerCase();
   return notes.filter(n => (folder === BIN ? n.deleted : !n.deleted && (!folder || n.folder === folder))
-    && (!q || `${n.title} ${n.lines.join(' ')}`.toLowerCase().includes(q))).sort((a, b) => b.edited - a.edited);
+    && (!q || `${n.title} ${n.qs.flatMap(q => q.lines).join(' ')}`.toLowerCase().includes(q))).sort((a, b) => b.edited - a.edited);
 };
 const openNext = () => { const n = shown()[0]; n ? openNote(n) : newNote(); };
 
@@ -103,10 +135,12 @@ function thumb(n) {
   g.stroke();
   g.fillStyle = css.backgroundColor; g.fillRect(63, 0, 7, 660);
   g.strokeStyle = g.fillStyle = css.color; g.lineWidth = 9; g.font = '600 46px system-ui, sans-serif'; g.textBaseline = 'middle';
-  n.lines.slice(0, 5).forEach((line, i) => {
-    const ink = n.ink[i] || [], y = 24 + i * 128;
-    if (!ink.length) return g.fillText(line, 92, y + 64);
-    for (const s of ink) { g.beginPath(); g.moveTo(s[0][0] + 84, s[0][1] + y); for (const p of s) g.lineTo(p[0] + 84, p[1] + y); g.stroke(); }
+  let foot = 0;
+  n.qs[0].lines.forEach((line, i) => {
+    const ink = n.qs[0].ink[i] || [];
+    if (foot > 660) return;
+    if (!ink.length) { g.fillText(line, 92, foot + 60); foot += 80; return; }
+    for (const s of ink) { g.beginPath(); g.moveTo(s[0][0] + 84, s[0][1] + 24); for (const p of s) { g.lineTo(p[0] + 84, p[1] + 24); foot = Math.max(foot, p[1]); } g.stroke(); }
   });
   c.setAttribute('aria-hidden', 'true');
   return c;
@@ -212,13 +246,14 @@ $('shade').onclick = () => side(false);
 
 async function start() {
   db = await openDb();
-  notes = await run_('readonly', s => s.getAll());
+  notes = (await run_('readonly', s => s.getAll())).map(modern);
   for (const n of notes) if (n.deleted && n.deleted < Date.now() - 30 * DAY) erase(n);
   const old = recall('', null); // the single page from before there were notes
   if (!recall('-moved', false)) {
     const n = { id: 'first', title: '', folder: null, made: Date.now(), edited: Date.now(), deleted: 0, lines: [], ink: [] };
     if (Array.isArray(old)) { const ink = recall('-ink', []); n.lines = old.map(String); n.ink = old.map((_, i) => ink[i] || []); }
-    if (n.lines.length && !isEmpty(n)) { notes.push(n); await run_('readwrite', s => { s.put(n); }); }
+    modern(n);
+    if (n.qs[0].lines.length && !isEmpty(n)) { notes.push(n); await run_('readwrite', s => { s.put(n); }); }
     store('-moved', true);
   }
   navigator.storage?.persist?.();

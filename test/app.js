@@ -39,27 +39,26 @@ const inputs = () => rows().map(li => li.querySelector('input'));
 
 function addRow(text = '', after = null, strokes = []) {
   const li = document.createElement('li');
-  li.innerHTML = '<span class="pen"></span><div class="ink"><canvas></canvas></div><input autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="next"><div class="say" role="status"></div>';
+  li.innerHTML = '<span class="pen"></span><input autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="next"><div class="say" role="status"></div>';
   const box = li.querySelector('input');
   box.value = text;
   box.readOnly = tool !== 'keyboard';
   after ? after.after(li) : page.append(li);
   li.strokes = strokes.map(once);
-  inkPad(li); onScreen.observe(li);
+  for (const s of li.strokes) when.set(s, ++turn);
   return box;
 }
 
-// With the pen, the lines run to the bottom of the screen, so wherever you write there is a line to catch it
+// With the pen, there is always empty page below the writing. With the keyboard, there is always a line to type on
 function fill() {
-  if (tool === 'keyboard') return;
-  while (!page.lastElementChild || !blank(page.lastElementChild) || page.getBoundingClientRect().bottom + scrollY + 128 < innerHeight - 40) addRow();
+  if (tool === 'keyboard') { if (!page.lastElementChild) addRow(); } else size();
 }
 
 // ---------- undo and redo ----------
 
 // Each step is the whole page. Strokes are never changed once drawn, so steps share them and cost little.
 let now = [], past = [], future = [], typed = false;
-const snap = () => rows().map(li => ({ text: li.querySelector('input').value, strokes: li.strokes, was: li.was, sure: li.sure, aside: li.aside, pending: li.pending }));
+const snap = () => rows().map(li => ({ y: li.y, text: li.querySelector('input').value, strokes: li.strokes, was: li.was, sure: li.sure, aside: li.aside, pending: li.pending }));
 function commit() {
   past = [...past, now].slice(-200); future = []; now = snap(); typed = false;
   buttons();
@@ -76,13 +75,12 @@ function travel(from, to, word) {
   while (page.children.length < now.length) addRow();
   rows().forEach((li, i) => {
     clearTimeout(li.wait);
-    const { text, ...rest } = now[i], redraw = li.strokes !== rest.strokes;
+    const { text, ...rest } = now[i];
     Object.assign(li, rest);
     li.querySelector('input').value = text;
-    if (redraw) draw(li);
     if (li.pending) readInk(li); // undone before it had been read
   });
-  fill();
+  fill(); redraw();
   edited(); buttons(); toast(word);
 }
 const undo = () => travel(() => past, s => future.push(s), 'Undo');
@@ -141,8 +139,16 @@ const isMaths = s => { try { parse(s); return true; } catch { return false; } };
 let penUp = -1e9; // when the Pencil last left the page
 let penSeen = recall('-pencil', false), live = null; // live: the stroke or rub-out in progress
 
-function context(li) {
-  const g = li.querySelector('canvas').getContext('2d');
+// The whole question is one sheet of ink. splitLines (split.js) says which strokes make which line, and each line is an <li>
+// laid over its own writing, holding what was read and its mark. Strokes are in page pixels and never change once drawn.
+const desk = $('desk'), sheet = $('ink'), when = new WeakMap(); // when: the order the strokes were written in
+let turn = 0, fit = 1, foot = 0; // fit: below 1 when the page is narrower than it was. foot: where the writing ends
+const inkRows = () => rows().filter(li => li.strokes.length);
+const allInk = () => rows().flatMap(li => li.strokes).sort((a, b) => when.get(a) - when.get(b));
+const TYPED = 64; // the height of a typed line among the ink
+
+function context() {
+  const g = sheet.getContext('2d');
   g.lineCap = g.lineJoin = 'round';
   return g;
 }
@@ -161,29 +167,84 @@ function trace(g, s, from = 1) {
     g.stroke();
   }
 }
-// Lines well off the screen give their canvas back, because an iPad only has room for so many
-const onScreen = new IntersectionObserver(all => { for (const e of all) if (e.target.far !== !e.isIntersecting) { e.target.far = !e.isIntersecting; draw(e.target); } }, { rootMargin: '800px 0px' });
-function draw(li) {
-  const c = li.querySelector('canvas'), r = c.getBoundingClientRect(), k = devicePixelRatio || 1;
+function draw() {
+  const r = sheet.getBoundingClientRect();
   if (!r.width) return;
-  if (li.far ?? r.top > innerHeight + 800) { c.width = c.height = 0; return; }
-  c.width = r.width * k; c.height = r.height * k;
-  // Written on a wider page (the iPad has been turned, or the list is open)? Shrink the line to fit
-  li.fit = Math.min(1, r.width / Math.max(1, ...li.strokes.flat().map(p => p[0] + 4)));
-  const g = context(li);
-  g.scale(k * li.fit, k * li.fit);
-  for (const s of li.strokes) {
+  const k = Math.min(devicePixelRatio || 1, Math.sqrt(16e6 / (r.width * r.height))); // an iPad canvas can only be so big
+  sheet.width = r.width * k; sheet.height = r.height * k;
+  const g = context();
+  g.scale(k * fit, k * fit);
+  for (const s of allInk()) {
     trace(g, s);
     if (s.length > 1) { g.beginPath(); g.moveTo((s.at(-2)[0] + s.at(-1)[0]) / 2, (s.at(-2)[1] + s.at(-1)[1]) / 2); g.lineTo(s.at(-1)[0], s.at(-1)[1]); g.stroke(); }
   }
 }
+// Puts each line's mark and words beside its writing
+function layOut() {
+  if (tool === 'keyboard') return;
+  const wide = sheet.clientWidth;
+  if (!wide) return;
+  fit = Math.min(1, wide / Math.max(1, ...rows().flatMap(li => li.strokes).map(s => boxOf(s)[2] + 4)));
+  foot = 0;
+  rows().forEach(li => {
+    const ink = li.strokes.length, b = ink ? boxOf(li.strokes.flat()) : [0, li.y ??= foot + 16, 0, li.y + TYPED], end = b[2] * fit, room = ink && wide - end > 240;
+    const css = { '--top': b[1] * fit, '--tall': Math.max(32, (b[3] - b[1]) * fit), '--x': 55 + (room ? end + 72 : 13) };
+    for (const v in css) li.style.setProperty(v, `${css[v]}px`);
+    li.style.setProperty('--gap', room ? '14px' : '42px');
+    li.style.setProperty('--y', room ? 'calc(50% - 16px)' : ink ? 'calc(100% + 4px)' : '0px');
+    foot = Math.max(foot, b[3]);
+  });
+  size();
+}
+function size() {
+  const h = Math.ceil(Math.max(innerHeight - desk.getBoundingClientRect().top - scrollY, foot * fit + 380) / 32) * 32;
+  if (h === desk.tall) return;
+  desk.tall = h; desk.style.setProperty('--desk', `${h}px`); draw();
+}
+// An empty line only means something between two typed ones
+function dropBlanks() {
+  const all = rows(), kept = i => all[i] && !blank(all[i]) && !all[i].strokes.length;
+  all.filter((li, i) => blank(li) && !(kept(i - 1) && kept(i + 1))).forEach(li => li.remove());
+}
+// Typed lines are given room among the ink: anything written below moves down to make it
+function makeRoom() {
+  dropBlanks();
+  let end = 0, down = 0;
+  for (const li of rows()) {
+    if (li.strokes.length) {
+      const top = Math.min(...li.strokes.map(s => boxOf(s)[1]));
+      if (top + down < end && li.previousElementSibling && !li.previousElementSibling.strokes.length) down = Math.ceil((end - top) / 32) * 32;
+      if (down) li.strokes = li.strokes.map(s => { const t = s.map(([x, y, ...more]) => [x, y + down, ...more]); when.set(t, when.get(s)); return t; });
+      end = Math.max(end, ...li.strokes.map(s => boxOf(s)[3]));
+    } else { li.y = end + 16; end = li.y + TYPED; }
+  }
+}
+// Sorts the ink into lines again after each stroke. A line keeps what was read unless its own strokes change
+function regroup(ink) {
+  const groups = splitLines(ink).map(g => g.map(i => ink[i]).sort((a, b) => when.get(a) - when.get(b))), old = new Set(inkRows()), home = [];
+  const pairs = groups.flatMap((g, i) => [...old].map(li => [g.filter(s => li.strokes.includes(s)).length, i, li])).filter(([n]) => n).sort((a, b) => b[0] - a[0]);
+  for (const [, i, li] of pairs) if (!home[i] && old.delete(li)) home[i] = li;
+  groups.forEach((g, i) => {
+    const li = home[i] ??= addRow().parentElement;
+    if (g.length === li.strokes.length && g.every((s, k) => s === li.strokes[k])) return;
+    li.strokes = g; li.pending = true;
+  });
+  for (const li of old) { clearTimeout(li.wait); li.remove(); }
+  dropBlanks();
+  const top = new Map(rows().map(li => [li, li.strokes.length ? Math.min(...li.strokes.map(s => boxOf(s)[1])) : li.y ?? 1e9]));
+  const sorted = rows().sort((a, b) => top.get(a) - top.get(b));
+  if (sorted.some((li, i) => li !== page.children[i])) page.append(...sorted);
+  layOut();
+}
+const readSoon = () => rows().forEach(li => { if (li.pending) { clearTimeout(li.wait); li.wait = setTimeout(readInk, 600, li); } });
 
+const atHome = ink => { const [x, y] = boxOf(ink.flat()); return ink.map(s => s.map(([a, b, ...more]) => [a - x + 20, b - y + 20, ...more])); };
 async function reading(li) {
   // The lines above say which letters are in play, and what this one is likely to say
   const before = [];
   for (let up = li.previousElementSibling, gap = 0; up && gap < 2; up = up.previousElementSibling) { const t = up.querySelector('input').value; if (t) { before.push(t); gap = 0; } else gap++; }
   const above = before[0], used = before.flatMap(t => [...lettersIn(t), ...(t.includes('∫') ? 'c' : '')]).join('');
-  const got = await ask({ strokes: li.strokes, known: letters + used, above });
+  const got = await ask({ strokes: atHome(li.strokes), known: letters + used, above });
   return got && { ...got, text: finish(under(got.text)
     .replace(/\(\((\d+|[a-z])\)\//g, '($1/').replace(/\/\((\d+|[a-z])\)\)/g, '/$1)') // ((3)/(7)) reads better as 3/7
     .replace(/(^|=)\(([\da-z]+\/[\da-z]+)\)(?=$|=)/g, '$1$2')
@@ -213,78 +274,80 @@ function readInk(li) {
 // Drops a finger's half-made mark when it turns out to be a tap or a scroll
 function dropStroke() {
   if (!live) return;
-  const { li, before } = live; live = null;
-  li.strokes = before; draw(li);
-  if (li.pending) li.wait = setTimeout(readInk, 600, li);
+  const { before } = live; live = null;
+  for (const [li, strokes] of before) li.strokes = strokes;
+  draw(); readSoon();
 }
 
 const RUB = 11;
-function rub(li, [x, y]) {
+function rub([x, y]) {
   const hit = s => s.some((p, i) => {
     const q = s[i - 1] || p, dx = p[0] - q[0], dy = p[1] - q[1];
     const t = Math.min(1, Math.max(0, ((x - q[0]) * dx + (y - q[1]) * dy) / (dx * dx + dy * dy || 1)));
     return Math.hypot(q[0] + t * dx - x, q[1] + t * dy - y) < RUB;
   });
-  const left = li.strokes.filter(s => !hit(s));
-  if (left.length < li.strokes.length) { li.strokes = left; draw(li); }
+  let gone = false;
+  for (const li of inkRows()) { const left = li.strokes.filter(s => !hit(s)); if (left.length < li.strokes.length) { li.strokes = left; li.pending = gone = true; } }
+  if (gone) draw();
 }
 
-function inkPad(li) {
-  const c = li.querySelector('canvas');
+{
   const at = e => {
-    const r = c.getBoundingClientRect(), f = 10 / (li.fit || 1), p = [Math.round((e.clientX - r.left) * f) / 10, Math.round((e.clientY - r.top) * f) / 10];
+    const r = sheet.getBoundingClientRect(), f = 10 / fit, p = [Math.round((e.clientX - r.left) * f) / 10, Math.round((e.clientY - r.top) * f) / 10];
     if (e.pointerType === 'pen') p.push(Math.round((e.pressure || 0.3) * 100) / 100);
     return p;
   };
   // Stops the Pencil scrolling the page or starting Scribble. Fingers scroll once a Pencil has been used.
   const hold = e => { if ([...e.touches].some(t => t.touchType === 'stylus') || (!penSeen && e.touches.length === 1)) e.preventDefault(); };
-  c.addEventListener('touchstart', hold, { passive: false });
-  c.addEventListener('touchmove', hold, { passive: false });
-  c.addEventListener('pointerdown', e => {
+  sheet.addEventListener('touchstart', hold, { passive: false });
+  sheet.addEventListener('touchmove', hold, { passive: false });
+  sheet.addEventListener('pointerdown', e => {
     if (e.pointerType === 'pen' && !penSeen) { penSeen = true; store('-pencil', true); }
     if (e.pointerType === 'pen' && live?.type === 'touch') dropStroke(); // a palm got there first
     if (live || e.button > 0 || (penSeen && e.pointerType === 'touch')) return;
     if (document.activeElement.matches('input')) document.activeElement.blur();
     if (typed) commit();
     if (e.pointerType === 'pen') penAt = e.timeStamp;
-    clearTimeout(li.wait);
-    page.classList.remove('empty');
-    live = { li, id: e.pointerId, type: e.pointerType, before: li.strokes, stroke: null };
-    try { c.setPointerCapture(e.pointerId); } catch {}
-    if (tool === 'eraser') return rub(li, at(e));
+    rows().forEach(li => clearTimeout(li.wait));
+    page.classList.remove('empty'); page.classList.add('hush'); // hints lie over the page, so writing puts them away
+    live = { id: e.pointerId, type: e.pointerType, before: new Map(rows().map(li => [li, li.strokes])), stroke: null };
+    try { sheet.setPointerCapture(e.pointerId); } catch {}
+    if (tool === 'eraser') return rub(at(e));
     const first = at(e);
     if (colour) { first[2] ??= null; first[3] = colour; }
     live.stroke = [first]; live.raw = [first.slice(0, 2)];
-    li.strokes = [...li.strokes, live.stroke];
-    trace(context(li), live.stroke);
+    trace(context(), live.stroke);
   });
-  c.addEventListener('pointermove', e => {
-    if (live?.li !== li || e.pointerId !== live.id) return;
+  sheet.addEventListener('pointermove', e => {
+    if (!live || e.pointerId !== live.id) return;
     if (e.pointerType === 'pen') penAt = e.timeStamp;
     const s = live.stroke, from = s?.length;
     let got = (e.getCoalescedEvents?.().length ? e.getCoalescedEvents() : [e]).map(at);
     if (s) { got = got.slice(overlap(live.raw, got)); live.raw.push(...got.map(q => q.slice(0, 2))); }
     for (const q of got) {
-      if (!s) rub(li, q);
+      if (!s) rub(q);
       else if (Math.hypot(q[0] - s.at(-1)[0], q[1] - s.at(-1)[1]) > 1) {
         if (q[2] != null && s.at(-1)[2] != null) q[2] = Math.round((s.at(-1)[2] * 0.6 + q[2] * 0.4) * 100) / 100; // pressure jumps about; ink should not
         s.push(q);
       }
     }
-    if (s && s.length > from) trace(context(li), s, from);
+    if (s && s.length > from) trace(context(), s, from);
   });
   const up = e => {
-    if (live?.li !== li || e.pointerId !== live.id) return;
+    if (!live || e.pointerId !== live.id) return;
     if (e.type === 'pointercancel' && live.type === 'touch') return dropStroke();
-    const { before } = live; live = null;
+    const { before, stroke } = live; live = null;
     if (e.pointerType === 'pen') penAt = penUp = e.timeStamp;
-    draw(li);
-    if (li.strokes !== before) { li.pending = true; commit(); edited(li); }
-    if (li.pending) li.wait = setTimeout(readInk, 600, li);
+    if (stroke) when.set(stroke, ++turn);
+    if (stroke || [...before].some(([li, was]) => li.strokes !== was)) {
+      regroup([...allInk(), ...(stroke ? [stroke] : [])]);
+      draw(); commit();
+      edited(stroke ? rows().find(li => li.strokes.includes(stroke)) : rows().find(li => li.pending) || null);
+    }
+    readSoon();
   };
-  c.addEventListener('pointerup', up);
-  c.addEventListener('pointercancel', up);
-  draw(li);
+  sheet.addEventListener('pointerup', up);
+  sheet.addEventListener('pointercancel', up);
 }
 
 // What you correct is kept with its ink: it says which letters you use, and is there to train the reader on later
@@ -295,7 +358,7 @@ function teach(li) {
   if (!right || !isMaths(right)) return;
   const fresh = [...lettersIn(right)].filter(c => !letters.includes(c));
   if (fresh.length) { letters += fresh.join(''); store('-letters', letters); }
-  store('-fixes', [...recall('-fixes', []), { want: right, strokes: li.strokes }].slice(-60));
+  store('-fixes', [...recall('-fixes', []), { want: right, strokes: atHome(li.strokes) }].slice(-60));
 }
 // Everyone does the writing sheet once (write.html). "Later" puts it off until checkr is next opened
 const sheetDue = () => false; // the test copy never asks for the writing sheet
@@ -311,6 +374,7 @@ function setTool(t) {
   for (const b of document.querySelectorAll('[data-tool]')) b.setAttribute('aria-pressed', b.dataset.tool === t);
   store('-pen', t !== 'keyboard');
   inputs().forEach(lock); lock($('title'));
+  if (t === 'keyboard') { if (!page.lastElementChild || !blank(page.lastElementChild)) addRow(); } else { makeRoom(); now = snap(); }
   fill(); redraw(); refresh();
 }
 document.querySelectorAll('[data-ink]').forEach(b => b.onclick = () => {
@@ -319,7 +383,7 @@ document.querySelectorAll('[data-ink]').forEach(b => b.onclick = () => {
   if (tool !== 'pen') setTool('pen');
 });
 for (const b of document.querySelectorAll('[data-tool]')) b.onclick = () => setTool(b.dataset.tool);
-const redraw = () => rows().forEach(draw);
+const redraw = () => { layOut(); draw(); };
 addEventListener('resize', () => { fill(); redraw(); });
 // The page also changes width as the notes list slides; the ink has to follow it all the way
 let pageWidth = 0;
@@ -382,7 +446,7 @@ const HELP = {
 let checked = false, slips = recall('-slips', []); // [{kind, key}]
 
 // Hints open downwards, so make sure they are not behind the tools
-const inView = li => li.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+const inView = li => (tool === 'keyboard' ? li : li.lastElementChild).scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
 
 function nudge(li, m, key) {
   const [, where, rule] = HELP[m.kind], why = explain(inputs().map(b => b.value), rows().indexOf(li)), say = li.lastElementChild;
@@ -450,7 +514,7 @@ const hazy = li => li !== busy && !li.pending && !!li.strokes.length && li.sure 
 // Where the writing on a line stops, so the "?" can sit just after it
 const ruler = document.createElement('canvas').getContext('2d');
 function endOf(li, box) {
-  if (li.strokes.length) return Math.max(...li.strokes.flat().map(p => p[0])) * (li.fit || 1);
+  if (li.strokes.length) return Math.max(...li.strokes.flat().map(p => p[0])) * fit;
   ruler.font = getComputedStyle(box).font;
   return ruler.measureText(box.value).width;
 }
@@ -494,7 +558,7 @@ function refresh() {
       pen.append(b);
     }
     if (m.is === 'query') {
-      const b = el('button', '', () => { li.asked = box.value; refresh(); inView(li); });
+      const b = el('button', '', () => { li.asked = box.value; page.classList.remove('hush'); refresh(); inView(li); });
       b.innerHTML = mark_('query', i);
       b.setAttribute('aria-label', `Look at line ${i + 1} again`);
       pen.append(b);
@@ -514,7 +578,7 @@ $('check').onclick = async () => {
   const unread = rows().filter(li => li.pending);
   if (unread.length) toast('Reading…');
   await Promise.all(unread.map(li => { clearTimeout(li.wait); return readInk(li); }));
-  document.body.classList.add('reading');
+  document.body.classList.add('reading'); page.classList.remove('hush');
   checked = true; refresh();
   const first = page.querySelector('.wrong, .note');
   if (first) first.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
@@ -531,6 +595,7 @@ page.addEventListener('input', e => {
   typed = true; box.parentElement.sure = true; buttons();
   edited(box.parentElement);
 });
+page.addEventListener('click', e => { if (e.target.closest('.pen')) page.classList.remove('hush'); });
 page.addEventListener('focusin', e => { if (e.target.matches('input')) last = e.target; });
 page.addEventListener('focusout', e => {
   if (!e.target.matches('input')) return;
@@ -579,13 +644,14 @@ for (const set of KEYS) {
 // The line after the last one with anything on it
 const nextLine = () => Math.min(page.children.length - 1, rows().findLastIndex(li => !blank(li)) + 1);
 // Tapping the empty page below puts the cursor on the next line, as in Notes
-document.querySelector('main').addEventListener('click', e => { if (tool === 'keyboard' && e.target.matches('main, ol') && !note?.deleted) inputs()[nextLine()].focus(); });
+document.querySelector('main').addEventListener('click', e => { if (tool === 'keyboard' && e.target.matches('main, ol, #desk') && !note?.deleted) inputs()[nextLine()].focus(); });
 // Symbols go where you are typing. If you were writing by hand, they start a typed line instead
 function symbol(text) {
   let box = document.activeElement;
   if (!box.matches('li input')) {
-    box = last?.isConnected && (tool === 'keyboard' || !last.parentElement.strokes.length) ? last : inputs()[nextLine()];
+    const again = last?.isConnected && (tool === 'keyboard' || !last.parentElement.strokes.length);
     if (tool !== 'keyboard') setTool('keyboard');
+    box = again ? last : inputs()[nextLine()];
     box.focus();
   }
   box.readOnly = false;
@@ -604,15 +670,15 @@ addEventListener('pointerdown', e => { if (e.target.matches?.('canvas')) showSym
 function showPage(n) {
   rows().forEach(li => clearTimeout(li.wait));
   live = null; checked = false; busy = null; clearTimeout(settle); document.body.classList.remove('reading');
-  page.replaceChildren();
-  const lines = n.lines.length ? n.lines : [''];
-  lines.forEach((l, i) => addRow(l, null, n.ink[i] || []));
-  // Always leave a fresh line to write on
-  if (page.lastElementChild.strokes.length) addRow();
-  fill();
-  [n.lines, n.ink] = trim(inputs().map(b => b.value), rows().map(li => li.strokes));
-  past = []; future = []; typed = false; now = snap();
-  refresh(); buttons(); scrollTo(0, 0);
+  page.replaceChildren(); page.classList.remove('hush');
+  const q = n.qs[n.q];
+  (q.lines.length ? q.lines : ['']).forEach((l, i) => addRow(l, null, q.ink[i] || []));
+  if (tool === 'keyboard') { if (!blank(page.lastElementChild)) addRow(); } else makeRoom();
+  [q.lines, q.ink] = trim(inputs().map(b => b.value), rows().map(li => li.strokes));
+  past = []; future = []; typed = false;
+  for (const li of inkRows()) if (!li.querySelector('input').value) li.pending = true; // left before it had been read
+  now = snap();
+  fill(); redraw(); refresh(); buttons(); numbers(); readSoon(); scrollTo(0, 0);
 }
 
 const squared = on => { document.body.classList.toggle('squared', on); $('grid-name').textContent = on ? 'Plain paper' : 'Squared paper'; store('-paper', on); };

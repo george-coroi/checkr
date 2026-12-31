@@ -13,7 +13,7 @@
 <link rel="icon" href="../icon.png">
 <link rel="apple-touch-icon" href="../icon.png">
 <link rel="manifest" href="manifest.json">
-<link rel="stylesheet" href="style.css?180c62f0">
+<link rel="stylesheet" href="style.css?2557c3a2">
 </head>
 <body>
 <aside class="glass" aria-label="Notes">
@@ -61,11 +61,13 @@
   <button class="item danger" id="bin"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 6.5h15M9.5 6.5v-2h5v2M6.5 6.5l.8 11.3a2 2 0 0 0 2 1.9h5.4a2 2 0 0 0 2-1.9l.8-11.3"/></svg><span>Delete note</span></button>
 </div>
 
+<nav id="questions" class="glass" aria-label="Questions"></nav>
+
 <main>
   <div id="gone" hidden><p>This note is deleted. It goes for good after 30 days.</p><button class="quiet" id="recover">Recover</button><button class="quiet danger" id="forever">Delete now</button></div>
   <p id="when"></p>
   <input id="title" placeholder="Title" aria-label="Title" autocomplete="off" enterkeyhint="done">
-  <ol id="lines"></ol>
+  <div id="desk"><canvas id="ink"></canvas><ol id="lines"></ol></div>
 </main>
 
 <div class="dock glass">
@@ -99,7 +101,7 @@
     <li><i data-mark="wrong" aria-hidden="true"></i><p><b>Only after you press Check:</b> the first line that goes wrong in each question.</p></li>
   </ul>
   <h3>Setting out</h3>
-  <p>One step on each line. Leave a line empty to start a new question. Draw fractions with a flat line. Cross things out, go back and add a sign, box your answer or start with a) as you would on paper.</p>
+  <p>One step on each line, as big or small as you like. Tap + at the side for the next question. Draw fractions with a flat line. Cross things out, go back and add a sign, box your answer or start with a) as you would on paper.</p>
   <h3>Gestures</h3>
   <p>Tap with two fingers to undo and three to redo. Once you have used an Apple Pencil, your fingers only scroll.</p>
   <h3>Typing</h3>
@@ -115,9 +117,10 @@
 <script src="pen.js?4e4a5712"></script>
 <script src="engine.js?5d9d2036"></script>
 <script src="why.js?1cfd05d4"></script>
+<script src="split.js?6b26dc34"></script>
 <script src="line.js?1a0eecc3"></script>
-<script src="app.js?2bea4956"></script>
-<script src="notes.js?0d831ad4"></script>
+<script src="app.js?7dda2cb7"></script>
+<script src="notes.js?83e0a5c2"></script>
 <script src="calc.js?d2b214c9"></script>
 <script src="calcpad.js?d47db4d9"></script>
 <script>setUp();</script>
