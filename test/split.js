@@ -5,7 +5,7 @@ const shared = (a, b, c, d) => Math.min(b, d) - Math.max(a, c); // how much two 
 // In digit heights, tuned on made pages and stacked real lines
 const BELOW = .95;  // how far the bottom of a fraction may sit from its line
 const LEFT = .7;    // a new line starts at least this far back to the left
-const UNDER = -.7;  // and its middle is no higher than this above the foot of the last one
+const UNDER = -.5;  // and its middle is at least this far below the foot of the last one (-.7 joins lines that are written tight)
 const MEET = .25;   // a cut-off bit this level with a line belongs to it
 const SMALL = .5;   // anything smaller than this is never a line of its own
 function splitLines(strokes) {
