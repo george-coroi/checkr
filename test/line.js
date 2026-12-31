@@ -227,6 +227,8 @@ const LENGTH = 0.35;  // makes up for longer lines always being less likely
 const TRUST = 2.5;    // a reading this close behind wins if it agrees with the line above
 const SURE = 2.2;     // the lead a reading needs before the live check speaks up about it
 const DOUBT = 8;      // if a reading this close behind would follow from the line above, blame the reading, not the maths
+const PICTURE_COUNTS = 0.7; // how much the picture reader's opinion counts against the pen reader's
+const SURE_BOTH = 4;  // the lead a reading needs when both readers have judged it
 const UNITS_ = /(?<=\d)(?:[mck]m|kg|m[lp]h?)(?=$|[\^/])|(?<=\d%)of(?=\d)/g; // 12cm² and 20%of60 are not algebra
 const lettersIn = s => new Set(s.replace(/_\([^()]*\)|_\w|[₀-₉₊₋ₐ-ₜᵢ-ᵥⱼ]+/g, '_').replace(/sin|cos|tan|log|ln|d[xy]\)?\/\(?dx|∫|dx/g, '').replace(/^\(?(?:[a-h]|i{1,3})\)|^Q(?=\d)/, '').replace(UNITS_, '').match(/[a-zαβλμ_]/gi) || []);
 // It only knows maths, so it says when something else is on the line: words, or a doodle it can make nothing of
@@ -245,7 +247,7 @@ function readLine(net, strokes, known, valid, fits) {
   if (!strokes.length || Math.max(c - a, d - b) < SPECK) return { text: '', sure: true };
   // Read as it was written, and again in reading order when that is different
   const order = readingOrder(strokes), ways = [strokes, ...(order.some((v, i) => v !== i) ? [order.map(i => strokes[i])] : [])];
-  const views = ways.map(s => { const { out } = pieces(s); return { y: look(net, out), T: out.length }; });
+  const views = ways.map(s => { const { out } = pieces(s); return { y: look(net, out), T: out.length, out }; });
   if (!views.some(v => isMathsInk(net, v.y, v.T))) return { text: '', sure: true, aside: true };
   return choose(net, views, known, valid, fits);
 }
@@ -258,13 +260,19 @@ function choose(net, views, known, valid, fits) {
     const text = signs_(written_(net, ids)).replace(/([\d)])x(?=\d)/g, '$1×').replace(/·/g, '×').replace(/([\d)])\.(?=[a-z])/g, '$1, ');
     const odd = [...lettersIn(text)].filter(c => !known.includes(c)).reduce((sum, c) => sum + (c === '_' ? SUB : c > 'z' ? GREEK : c === 'k' ? DOUBT_K : c < 'a' ? CAPITAL : RARE), 0);
     const habit = (net.habits ? USUAL * usual(net.habits, ids.map(i => net.tokens[i] === '·' ? '×' : net.tokens[i]).join('')) + LENGTH * ids.length : 0) - (text.includes('[') || text.includes(']') ? SQUARE : 0);
-    seen.set(text, Math.max(seen.get(text) ?? -Infinity, score + habit - odd));
+    const s = score + habit - odd;
+    if (s > (seen.get(text)?.[0] ?? -Infinity)) seen.set(text, [s, ids]);
   }
-  const all = [...seen].sort((a, b) => b[1] - a[1]), good = all.filter(([t]) => valid(t));
+  let all = [...seen].map(([t, [s, ids]]) => [t, s, ids]).sort((a, b) => b[1] - a[1]), good = all.filter(([t]) => valid(t));
+  if (net.pic && all.length > 1) { // let the picture reader judge the best guesses
+    const best = [...new Set([...all.slice(0, 12), ...good.slice(0, 8)])], like = matchPicture(net.pic, seePicture(net.pic, views[0].out), best.map(g => g[2]));
+    best.forEach((g, i) => { g[3] = like[i]; });
+    all = best.map(([t, s, ids, p]) => [t, s + PICTURE_COUNTS * p, ids, s, p]).sort((a, b) => b[1] - a[1]); good = all.filter(([t]) => valid(t));
+  }
   if (!good.length) return { text: all[0]?.[0] ?? '', sure: undefined };
   const agree = fits && good.find(([t, s]) => good[0][1] - s < TRUST && fits(t));
   if (agree) return { text: agree[0], sure: true };
-  const sure = good[0][0] === all[0][0] && (good.length < 2 || good[0][1] - good[1][1] > SURE);
+  const sure = good[0][0] === all[0][0] && (good.length < 2 || good[0][1] - good[1][1] > (net.pic ? SURE_BOTH : SURE));
   return { text: good[0][0], sure: sure && !(fits && good.some(([t, s]) => good[0][1] - s < DOUBT && fits(t))) };
 }
 
