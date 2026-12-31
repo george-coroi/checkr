@@ -219,10 +219,11 @@ const SPECK = 9;     // pixels
 // What a reading's score is made of. A sign not used on this page yet costs something: an s is usually a 5, an X an x.
 // pen: with the pen reader alone, set by hand. both: with the picture reader too, fitted together on 1,490 practice lines (fit.py), then leant towards ordinary school letters
 const WEIGH = {
-  pen: { ink: 1, usual: 0.25, length: 0.35, picture: 0, capital: -5, greek: -5, k: -6.5, letter: -3.5, small: -5, square: -3 },
-  both: { ink: 0.38, usual: 0.08, length: 0.42, picture: 0.4, capital: -1.3, greek: -1.6, k: -2, letter: -1.2, small: -2.4, square: -2.2 },
+  pen: { ink: 1, usual: 0.25, length: 0.35, picture: 0, capital: -5, greek: -5, k: -6.5, letter: -3.5, digit: -3.5, small: -5, square: -3 },
+  both: { ink: 0.74, usual: 0.05, length: 0.5, picture: 0.38, capital: -1.1, greek: -1.5, k: -1.9, letter: -0.9, digit: -2, small: -2.4, square: -2.2 },
 };
-const signKind = c => c === '_' ? 'small' : c > 'z' ? 'greek' : c === 'k' ? 'k' : c < 'a' ? 'capital' : 'letter';
+// 5 and s, 1 and l, 0 and o, 2 and z, 9 and q look the same by hand, and numbers are far commoner
+const signKind = c => c === '_' ? 'small' : c > 'z' ? 'greek' : c === 'k' ? 'k' : 'slozqSOZI'.includes(c) ? 'digit' : c < 'a' ? 'capital' : 'letter';
 // trust: a reading this close behind wins if it agrees with the line above
 // doubt: if a reading this close behind would follow from the line above, blame the reading, not the maths
 const CLOSE = { pen: { trust: 2.5, doubt: 8 }, both: { trust: 1.3, doubt: 4 } };
