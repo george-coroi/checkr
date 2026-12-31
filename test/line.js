@@ -216,19 +216,18 @@ function written_(net, ids) {
 
 const NEVER = /[!'ΣΔ∞]/; // things the checker has no use for by hand
 const SPECK = 9;     // pixels
-const RARE = 3.5;     // how unlikely a letter is that has not been used on this device: an s is usually a 5
-const CAPITAL = 5;    // the same for a capital: an X is usually an x
-const SQUARE = 3;     // and for square brackets
-const GREEK = 5;      // the same for α, β, λ and μ: an α is usually an a or an x
-const SUB = 5;        // the same for small signs below the line, as in x₁
-const DOUBT_K = 6.5;  // a scruffy x is easily taken for a k, and x is far commoner
-const USUAL = 0.25;   // how much it counts that a reading looks like maths people really write
-const LENGTH = 0.35;  // makes up for longer lines always being less likely
-const TRUST = 2.5;    // a reading this close behind wins if it agrees with the line above
-const SURE = 2.2;     // the lead a reading needs before the live check speaks up about it
-const DOUBT = 8;      // if a reading this close behind would follow from the line above, blame the reading, not the maths
-const PICTURE_COUNTS = 0.7; // how much the picture reader's opinion counts against the pen reader's
-const SURE_BOTH = 4;  // the lead a reading needs when both readers have judged it
+// What a reading's score is made of. A sign not used on this page yet costs something: an s is usually a 5, an X an x.
+// pen: with the pen reader alone, set by hand. both: with the picture reader too, fitted together on 1,490 practice lines (fit.py), then leant towards ordinary school letters
+const WEIGH = {
+  pen: { ink: 1, usual: 0.25, length: 0.35, picture: 0, capital: -5, greek: -5, k: -6.5, letter: -3.5, small: -5, square: -3 },
+  both: { ink: 0.38, usual: 0.08, length: 0.42, picture: 0.4, capital: -1.3, greek: -1.6, k: -2, letter: -1.2, small: -2.4, square: -2.2 },
+};
+const signKind = c => c === '_' ? 'small' : c > 'z' ? 'greek' : c === 'k' ? 'k' : c < 'a' ? 'capital' : 'letter';
+// trust: a reading this close behind wins if it agrees with the line above
+// doubt: if a reading this close behind would follow from the line above, blame the reading, not the maths
+const CLOSE = { pen: { trust: 2.5, doubt: 8 }, both: { trust: 1.3, doubt: 4 } };
+const SURE = 2.2;     // pen reader alone: the lead a reading needs before the live check speaks up about it
+const CHANCE = 0.8;   // both readers: the chance a reading needs of being right
 const UNITS_ = /(?<=\d)(?:[mck]m|kg|m[lp]h?)(?=$|[\^/])|(?<=\d%)of(?=\d)/g; // 12cm² and 20%of60 are not algebra
 const lettersIn = s => new Set(s.replace(/_\([^()]*\)|_\w|[₀-₉₊₋ₐ-ₜᵢ-ᵥⱼ]+/g, '_').replace(/sin|cos|tan|log|ln|d[xy]\)?\/\(?dx|∫|dx/g, '').replace(/^\(?(?:[a-h]|i{1,3})\)|^Q(?=\d)/, '').replace(UNITS_, '').match(/[a-zαβλμ_]/gi) || []);
 // It only knows maths, so it says when something else is on the line: words, or a doodle it can make nothing of
@@ -255,25 +254,26 @@ function readLine(net, strokes, known, valid, fits) {
 const signs_ = s => s.replace(/\^\(¤\)/g, '°').replace(/(?<![\d.])(?!100?\^)(\d{2,}(?:\.\d+)?)\^\(0\)/g, '$1°').replace(/^¤/, '∴');
 function choose(net, views, known, valid, fits) {
   const allow = net.allow ??= net.tokens.map(c => !NEVER.test(c));
-  const seen = new Map();
+  const seen = new Map(), by = net.pic ? 'both' : 'pen', w = WEIGH[by], { trust, doubt } = CLOSE[by];
   for (const { y, T } of views) for (const { ids, score } of readings(net, y, T, allow, 24)) {
     const text = signs_(written_(net, ids)).replace(/([\d)])x(?=\d)/g, '$1×').replace(/·/g, '×').replace(/([\d)])\.(?=[a-z])/g, '$1, ');
-    const odd = [...lettersIn(text)].filter(c => !known.includes(c)).reduce((sum, c) => sum + (c === '_' ? SUB : c > 'z' ? GREEK : c === 'k' ? DOUBT_K : c < 'a' ? CAPITAL : RARE), 0);
-    const habit = (net.habits ? USUAL * usual(net.habits, ids.map(i => net.tokens[i] === '·' ? '×' : net.tokens[i]).join('')) + LENGTH * ids.length : 0) - (text.includes('[') || text.includes(']') ? SQUARE : 0);
-    const s = score + habit - odd;
+    let s = w.ink * score + (/[[\]]/.test(text) ? w.square : 0);
+    for (const c of lettersIn(text)) if (!known.includes(c)) s += w[signKind(c)];
+    if (net.habits) s += w.usual * usual(net.habits, ids.map(i => net.tokens[i] === '·' ? '×' : net.tokens[i]).join('')) + w.length * ids.length;
     if (s > (seen.get(text)?.[0] ?? -Infinity)) seen.set(text, [s, ids]);
   }
   let all = [...seen].map(([t, [s, ids]]) => [t, s, ids]).sort((a, b) => b[1] - a[1]), good = all.filter(([t]) => valid(t));
-  if (net.pic && all.length > 1) { // let the picture reader judge the best guesses
-    const best = [...new Set([...all.slice(0, 12), ...good.slice(0, 8)])], like = matchPicture(net.pic, seePicture(net.pic, views[0].out), best.map(g => g[2]));
-    best.forEach((g, i) => { g[3] = like[i]; });
-    all = best.map(([t, s, ids, p]) => [t, s + PICTURE_COUNTS * p, ids, s, p]).sort((a, b) => b[1] - a[1]); good = all.filter(([t]) => valid(t));
+  if (net.pic && all.length) { // let the picture reader judge the best guesses
+    all = [...new Set([...all.slice(0, 14), ...good.slice(0, 8)])];
+    const like = matchPicture(net.pic, seePicture(net.pic, views[0].out), all.map(g => g[2]));
+    all.forEach((g, i) => { g[1] += w.picture * like[i]; });
+    all.sort((a, b) => b[1] - a[1]); good = all.filter(([t]) => valid(t));
   }
   if (!good.length) return { text: all[0]?.[0] ?? '', sure: undefined };
-  const agree = fits && good.find(([t, s]) => good[0][1] - s < TRUST && fits(t));
+  const top = good[0][1], agree = fits && good.find(([t, s]) => top - s < trust && fits(t));
   if (agree) return { text: agree[0], sure: true };
-  const sure = good[0][0] === all[0][0] && (good.length < 2 || good[0][1] - good[1][1] > (net.pic ? SURE_BOTH : SURE));
-  return { text: good[0][0], sure: sure && !(fits && good.some(([t, s]) => good[0][1] - s < DOUBT && fits(t))) };
+  const clear = net.pic ? 1 / all.reduce((sum, [, s]) => sum + Math.exp(s - top), 0) > CHANCE : good.length < 2 || top - good[1][1] > SURE;
+  return { text: good[0][0], sure: good[0] === all[0] && clear && !(fits && good.some(([t, s]) => top - s < doubt && fits(t))) };
 }
 
 if (typeof module !== 'undefined') module.exports = { loadReader, pieces, describe, look, readings, written_, readingOrder, readLine, choose, wordy };

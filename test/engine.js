@@ -53,7 +53,7 @@ const plainer = s => s
   });
 // x₀, u_(n+1), v_2: a letter with a small sign under it is one name. (log_(2) and the limits on ∫ are not)
 const SUBS = { 0: '₀', 1: '₁', 2: '₂', 3: '₃', 4: '₄', 5: '₅', 6: '₆', 7: '₇', 8: '₈', 9: '₉', '+': '₊', '-': '₋', a: 'ₐ', e: 'ₑ', h: 'ₕ', i: 'ᵢ', j: 'ⱼ', k: 'ₖ', l: 'ₗ', m: 'ₘ', n: 'ₙ', o: 'ₒ', p: 'ₚ', r: 'ᵣ', s: 'ₛ', t: 'ₜ', u: 'ᵤ', v: 'ᵥ', x: 'ₓ' };
-const under = s => s.replace(/(?<!lo)([a-zA-Zθαβλμ])_(?:\(([\w+−\s-]+)\)|(\w))/g, (m, a, b, c) => (b &&= b.replace(/\s/g, '').replace(/−/g, '-'),  [...(b || c)].every(x => SUBS[x]) ? a + [...(b || c)].map(x => SUBS[x]).join('') : asName('', m)));
+const under = s => s.replace(/(?<!lo)([a-zA-Zθαβλμ])_(?:\(([\w+−\s-]+)\)|(\w))/g, (m, a, b, c) => (b &&= b.replace(/\s/g, '').replace(/−/g, '-'),  [...(b || c)].every(x => SUBS[x]) ? a + [...(b || c)].map(x => SUBS[x]).join('') : asName('', `${a}_(${b || c})`)));
 const LOW = new RegExp(`[a-zA-Zθαβλμ][${Object.values(SUBS).join('')}]+`, 'g');
 const tidy = s => unitless(plainer(under(s).replace(LOW, m => asName('', m))).replace(NAME, asName))
   .replace(/÷/.test(s) ? /(?<![\w.)])(\d+|[a-z])\s*\/\s*(\d+|[a-z])(?![\w.(])/g : /(?!)/g, '($1/$2)') // 2/3 ÷ 4/5 is one fraction divided by another
