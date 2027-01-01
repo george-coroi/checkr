@@ -230,14 +230,18 @@ const CLOSE = { pen: { trust: 2.5, doubt: 8 }, both: { trust: 1.3, doubt: 4 } };
 const SURE = 2.2;     // pen reader alone: the lead a reading needs before the live check speaks up about it
 const CHANCE = 0.8;   // both readers: the chance a reading needs of being right
 const UNITS_ = /(?<=\d)(?:[mck]m|kg|m[lp]h?)(?=$|[\^/])|(?<=\d%)of(?=\d)/g; // 12cm² and 20%of60 are not algebra
-const lettersIn = s => new Set(s.replace(/_\([^()]*\)|_\w|[₀-₉₊₋ₐ-ₜᵢ-ᵥⱼ]+/g, '_').replace(/sin|cos|tan|log|ln|d[xy]\)?\/\(?dx|∫|dx/g, '').replace(/^\(?(?:[a-h]|i{1,3})\)|^Q(?=\d)/, '').replace(UNITS_, '').match(/[a-zαβλμ_]/gi) || []);
+const lettersIn = s => new Set(s.replace(/\b(?:or|and|of)\b/g, ' ').replace(/_\([^()]*\)|_\w|[₀-₉₊₋ₐ-ₜᵢ-ᵥⱼ]+/g, '_').replace(/sin|cos|tan|log|ln|d[xy]\)?\/\(?dx|∫|dx/g, '').replace(/^\(?(?:[a-h]|i{1,3})\)|^Q(?=\d)/, '').replace(UNITS_, '').match(/[a-zαβλμ_]/gi) || []);
 // It only knows maths, so it says when something else is on the line: words, or a doodle it can make nothing of
 const DOODLE = -1.1;  // how unsure it is of each symbol; real maths, even messy, is far above this
 const INKY = 45;      // more ink than this for each symbol it finds is a scribble, not a line with something crossed out
+// The words that belong in maths, which by hand run into what is beside them: x=2orx=3, 15%of80. (Not the "and" in tan d)
+// By hand, its o is a nought: in x=30rx=4 the same letter and another = come after it, so that is x=3 or x=4
+const ORS = /(?<=([a-zθ])[^=<>≤≥]*[=<>≤≥][^=<>≤≥]*[\d)}])[0O]r(?=[-−]?\d*\1?[a-zθ]?[^=<>≤≥]*[=<>≤≥])/g;
+const apart = s => s.replace(ORS, (m, letter, at) => new RegExp(`^[-−]?[\\d(]*${letter}`).test(s.slice(at + 2)) ? 'or' : m).replace(/(?<!f)or(?=[-−+±√(\d.a-zA-Zθ])/g, ' or ').replace(/(?<!t)and(?=[-−+±√(\d.a-zA-Zθ])/g, ' and ').replace(/(?<=[%)\d])of(?=[\d(.£])/g, ' of ').trim();
 const wordy = s => /[a-z]{4,}/i.test(s.replace(/sin|cos|tan|log|ln|sqrt/g, ' '));
 function isMathsInk(net, y, T) {
   const [top] = readings(net, y, T, net.all ??= net.tokens.map(() => true), 4);
-  return !!top.ids.length && T / top.ids.length < INKY && !wordy(written_(net, top.ids)) && top.score / top.ids.length > DOODLE;
+  return !!top.ids.length && T / top.ids.length < INKY && !wordy(apart(written_(net, top.ids)).replace(/\b(?:or|and|of)\b/g, ' ')) && top.score / top.ids.length > DOODLE;
 }
 // net: the reader. known: letters used before, like 'xy'. valid(text): is it maths? fits(text): does it follow the line above?
 function readLine(net, strokes, known, valid, fits) {
@@ -257,7 +261,7 @@ function choose(net, views, known, valid, fits) {
   const allow = net.allow ??= net.tokens.map(c => !NEVER.test(c));
   const seen = new Map(), by = net.pic ? 'both' : 'pen', w = WEIGH[by], { trust, doubt } = CLOSE[by];
   for (const { y, T } of views) for (const { ids, score } of readings(net, y, T, allow, 24)) {
-    const text = signs_(written_(net, ids)).replace(/([\d)])x(?=\d)/g, '$1×').replace(/·/g, '×').replace(/([\d)])\.(?=[a-z])/g, '$1, ');
+    const text = apart(signs_(written_(net, ids))).replace(/([\d)])x(?=\d)/g, '$1×').replace(/·/g, '×').replace(/([\d)])\.(?=[a-z])/g, '$1, ');
     let s = w.ink * score + (/[[\]]/.test(text) ? w.square : 0);
     for (const c of lettersIn(text)) if (!known.includes(c)) s += w[signKind(c)];
     if (net.habits) s += w.usual * usual(net.habits, ids.map(i => net.tokens[i] === '·' ? '×' : net.tokens[i]).join('')) + w.length * ids.length;

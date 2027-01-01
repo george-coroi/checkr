@@ -18,10 +18,10 @@ const REL = /[=<>≤≥]/;
 // ---------- reading a line ----------
 
 // What each unit is worth, so 45 mins = 0.75 hours can be checked
-const UNITS = { mm: 1e-3, cm: 1e-2, km: 1e3, mg: 1e-3, kg: 1e3, ml: 1e-3, cl: 1e-2, litres: 1, litre: 1, hours: 3600, hour: 3600, hrs: 3600, hr: 3600, minutes: 60, minute: 60, mins: 60, min: 60, seconds: 1, second: 1, secs: 1, sec: 1, days: 86400, day: 86400, metres: 1, metre: 1, grams: 1, gram: 1, mph: 1, kph: 1, m: 1, g: 1, s: 1, l: 1, h: 3600 };
+const UNITS = { mm: 1e-3, cm: 1e-2, km: 1e3, mg: 1e-3, kg: 1e3, ml: 1e-3, cl: 1e-2, litres: 1, litre: 1, hours: 3600, hour: 3600, hrs: 3600, hr: 3600, minutes: 60, minute: 60, mins: 60, min: 60, seconds: 1, second: 1, secs: 1, sec: 1, days: 86400, day: 86400, metres: 1, metre: 1, grams: 1, gram: 1, mph: 1, kph: 1, m: 1, g: 1, s: 1, l: 1, h: 3600, N: 1, J: 1, W: 1, V: 1, A: 1 };
 const NAMED = Object.keys(UNITS).sort((a, b) => b.length - a.length), LONG = NAMED.filter(u => u.length > 1).join('|');
 // A number, then a unit: 12 cm², 60 km/h, 3 m/s. One letter alone could be algebra, so it needs a gap before it
-const UNIT = new RegExp(`(?<=[\\d)π²³]|\\d\\^\\(?\\d\\)?)(?:\\s*(${LONG})|\\s+([mgslh])|\\s*(m)(?=\\/s(?![a-z])))(?![a-z])(?:\\^\\(?([23])\\)?|([²³]))?(?:\\s*\\/\\s*(${NAMED.join('|')})(?![a-z])(?:\\^\\(?([23])\\)?|([²³]))?)?(?=\\s*(?:$|[=<>≤≥≈,)+×*÷-]|or\\b))`, 'g');
+const UNIT = new RegExp(`(?<=[\\d)π²³]|\\d\\^\\(?\\d\\)?)(?:\\s*(${LONG})|\\s+([mgslhNJWVA])|\\s*(m)(?=\\/s(?![a-z])))(?![a-z])(?:\\^\\(?([23])\\)?|([²³]))?(?:\\s*\\/\\s*(${NAMED.join('|')})(?![a-z])(?:\\^\\(?([23])\\)?|([²³]))?)?(?=\\s*(?:$|[=<>≤≥≈,)+×*÷-]|or\\b))`, 'g');
 const upTo = (a, b) => +a || (b ? '²³'.indexOf(b) + 2 : 1);
 function unitless(s) {
   const sides = s.split(/[=≈]/), has = sides.map(t => t.search(UNIT) >= 0), both = sides.length > 1 && has.every(Boolean);
@@ -43,7 +43,7 @@ const asName = (_, w) => { let h = 0; for (const c of w) h = (h * 31 + c.charCod
 const plainer = s => s
   .replace(/^\s*(?:Q\s?\d+[a-z]?[).:]\s*|\(?(?:[a-h]|i{1,3}|iv|v)\)\s+|(?:[a-h]|i{1,3}|iv|v|\d{1,2})\)\s*)(?=\S)/, '') // a) or (b) or Q3.
   .replace(/^.*(?:→|⇒|∴)\s*(?=\S)/, '')                                      // 2x = 10 → x = 5: the last part is the step
-  .replace(/(?<=[=<>≤≥].*\S)\s+(?:\(\s*(?:[-+−×÷*/]\s*[\w.√]+|\d|[ivx]+|[A-C])\s*\)|[①-⑨])\s*$/, '')   // a note at the side: (÷2), or a label: (1)
+  .replace(/(?<=[=<>≤≥].*[^\s+\-−–×÷*/^(=<>≤≥±,])\s+(?:\(\s*(?:[-+−×÷*/]\s*[\w.√]+|\d|[ivx]+|[A-C])\s*\)|[①-⑨])\s*$/, '')   // a note at the side: (÷2), or a label: (1). But not the end of 5 + (−3)
   .replace(/(?<![\d.])\d{1,3}(?:,\d{3})+(?![\d])/g, m => m.replace(/,/g, ''))
   .replace(/(\d+)\.(\d{2,})\s*(?:\.{2,}|…)/g, (_, a, b) => forever(a, b))
   .replace(/³√|∛/g, 'cbrt').replace(/≡/g, '=')
@@ -926,7 +926,19 @@ function explain(lines, i) {
 // Returns one mark per line: {is: blank|start|ok|note|wrong|carried|unsure|unread, kind, fix}
 function mark(lines) {
   const was = about;
+  lines = unstick(lines);
   try { return plugIn(lines, markAll(lines)); } finally { about = was; }
+}
+// F = 3 × 4, then F = 12N, or t = 5s: a letter stuck to the answer is a unit, if a line above gave the same thing in numbers alone
+function unstick(lines) {
+  return lines.map((text, i) => {
+    const m = /^(\s*(\S+)\s*=\s*[-−]?\d+(?:\.\d+)?)[mgslhNJWVA]\s*$/.exec(text);
+    for (let j = i - 1; m && j >= 0 && lines[j].trim(); j--) {
+      const side = lines[j].split('=');
+      if (side.length === 2 && side[0].trim() === m[2] && !/[a-z]/i.test(side[1].replace(/sin|cos|tan|log|ln|sqrt|pi/g, ''))) return m[1];
+    }
+    return text;
+  });
 }
 // u = 5, a = 3, t = 4, then v = u + at, then v = 5 + 3 × 4: known numbers put into a formula that comes after them.
 // It only speaks about lines the rest of the engine has nothing to say about

@@ -124,7 +124,7 @@ let reader = null, jobN = 0;
 const jobs = new Map();
 function worker() {
   if (reader) return reader;
-  reader = new Worker('reader.worker.js?544e0f3d');
+  reader = new Worker('reader.worker.js?b49677d5');
   reader.onmessage = ({ data }) => { jobs.get(data.id)?.(data.got); jobs.delete(data.id); };
   reader.onerror = () => { // try afresh next time
     reader.terminate(); reader = null;
@@ -249,6 +249,9 @@ async function reading(li) {
 }
 // What the reader says, set out the way people write it
 const asShown = s => finish(under(s)
+    .replace(/(?<![\d.])(\d+)\(\((\d+)\)\/\((\d+)\)\)/g, (m, w, a, b) => +a < +b ? `${w} ${a}/${b}` : m) // 2⅓ is a mixed number, not 2 times ⅓
+    .replace(/^\(([a-h]|i{1,3})\)(?=[\da-zA-Z])/, '($1) ') // (a) is the part of the question
+    .replace(/\)√/g, ') √') // x³ √2 is not x times a cube root
     .replace(/\(\((\d+|[a-z])\)\//g, '($1/').replace(/\/\((\d+|[a-z])\)\)/g, '/$1)') // ((3)/(7)) reads better as 3/7
     .replace(/(^|=)\(([\da-z]+\/[\da-z]+)\)(?=$|=)/g, '$1$2')
     .replace(/\^\((\d+)\)/g, (_, d) => [...d].map(c => '⁰¹²³⁴⁵⁶⁷⁸⁹'[c]).join('')));
