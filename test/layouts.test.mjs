@@ -45,6 +45,37 @@ const RIGHT = [
   ['force','F = ma','F = 3 × 4','F = 12'],
   ['resolve forces','R = mg','R = 5 × 9.8','R = 49'],
   ['mean','x̄ = 24/6','x̄ = 4'],
+  ['direct proportion, a new x','y = kx','35 = k × 7','k = 5','y = 5x','y = 5 × 6','y = 30'],
+  ['inverse proportion, a new x','y = k/x','5 = k/8','k = 40','y = 40/x','y = 40/5','y = 8'],
+  ['recurring decimal','x = 0.8282','100x = 82.8282','99x = 82','x = 82/99'],
+  ['recurring decimal, one digit','x = 0.666','10x = 6.666','9x = 6','x = 2/3'],
+  ['inverse function, letters swapped','y = 8x + 9','x = 8y + 9','x − 9 = 8y','y = (x − 9)/8'],
+  ['cosine rule, one part rounded','a² = 8² + 19² − 2 × 8 × 19 × cos(106)','a² = 64 + 361 + 83.79','a² = 508.79','a = 22.56'],
+  ['mixed number after or','9x² − 64 = 0','(3x + 8)(3x − 8) = 0','x = −8/3 or 2 2/3'],
+  ['gradient at right angles','y = 5x + 5','m = 5','m = −1/5'],
+  ['gradient where x = 0','y = 3x² − 4x','dy/dx = 6x − 4','x = 0','dy/dx = −4'],
+  ['percentage on a line with =','(134/250) × 100','= 53.6%'],
+  ['three figures','W = 88 × 9.81','W = 863'],
+  ['a curve and a line','y = x² + 3x − 18','y = x − 3','x² + 3x − 18 = x − 3','x² + 2x − 15 = 0','(x − 3)(x + 5) = 0','x = 3 or x = −5'],
+  ['binomial, first three terms','(1 + 2x)⁶','1 + 6(2x) + 15(2x)²','1 + 12x + 60x²'],
+  ['formula, then rounded answers','2x² + 5x − 6 = 0', F, 'x = 0.89 or x = −3.39'],
+  ['cosine rule, root of the exact number','a² = b² + c² − 2bccosA','a² = 20² + 6² − 2 × 20 × 6 × cos(108)','a² = 400 + 36 + 74.16','a² = 510','a = √(510.16)','a = 22.587'],
+  ['composite function','f(x) = 8x − 4','g(x) = 4x − 4','fg(x) = 8(4x − 4) − 4','fg(x) = 32x − 36'],
+  ['inverse proportion, numbers in','T = 80/l','T = 80/4','T = 20'],
+  ['large whole number','2 × 10⁷','20000000'],
+  ['sequence, first half of the rule','19, 23, 27, 31','4n','4n + 15'],
+  ['sequence, uₙ','19, 23, 27, 31','uₙ = 4n + 15'],
+  ['sequence, which term','7, 11, 15','4n + 3','4n + 3 = 51','n = 12'],
+  ['composite function from its parts','f(x) = 3x + 3','g(x) = x + 4','gf(x) = 3x + 7'],
+  ['inverse function','f(x) = 2x + 2','f⁻¹(x) = (x − 2)/2'],
+  ['a value of a function','f(x) = x² + 3','f(2) = 2² + 3','f(2) = 7'],
+  ['sum to infinity','a = 17, r = 0.25','S_(∞) = a/(1 − r)','S_(∞) = 17/(1 − 0.25)','S_(∞) = 22.67'],
+  ['small numbers in standard form','9 × 10^(−7) × 9.4 × 10^(−7)','84.6 × 10^(−14)','8.46 × 10^(−13)'],
+  ['midpoint','(1,3),(−9,8)','((1 − 9)/2, (3 + 8)/2)','(−4, 5.5)'],
+  ['turning point','y = (x + 9)² − 87','(−9, −87)'],
+  ['sequence','10, 13, 16','3n + 7'],
+  ['f dash','f(x) = 3x⁴ − 8x³','f′(x) = 12x³ − 24x²'],
+  ['an identity, rearranged','sin²θ + cos²θ = 1','sin²θ = 1 − cos²θ'],
 ];
 let accused = 0, caught = 0, could = 0; const quiet = [];
 const slipIn = L => { const m = across(mark, L), b = across(review, L); return b.findIndex((x, i) => (x.is === 'wrong' || x.is === 'note') && !x.maybe); };
@@ -56,6 +87,13 @@ for (const [name, ...L] of RIGHT) {
   could++;
   if (slipIn([...L.slice(0, -1), wrong]) >= 0) caught++; else quiet.push(name + ': ' + wrong);
 }
+// What counts as a line of maths at all, when the reader has to choose
+for (const [text, yes] of [['(−4,7)', true], ['=(−4,5.5)', true], ['(1,3),(−9,8)', true], ['10,13,16', true], ['= 138', true], ['x=1orx=3', true], ['10.13.16', false], ['f)(x)=3', false], ['(x+3)(x−5', false], ['x=', false]]) if (engine.isMaths(text) !== yes) { accused++; console.log('isMaths is wrong about', text); }
+// Slips that look like the layouts above
+for (const L of [['sin²θ + cos²θ = 1', 'sin²θ = 1 + cos²θ'], ['y = 8x + 9', 'x = 8y + 9', 'x − 9 = 8y', 'y = (x + 9)/8'], ['y = kx', '35 = k × 7', 'k = 5', 'y = 5x', 'y = 5 × 6', 'y = 36'], ['a² = 8² + 19² − 2 × 8 × 19 × cos(106)', 'a² = 64 + 361 + 85.79'], ['x = 0.666', '9x = 7'],
+  ['19, 23, 27, 31', '5n + 15'], ['f(x) = 3x + 3', 'g(x) = x + 4', 'fg(x) = 3(x + 6) + 3'], ['f(x) = 2x + 2', 'f⁻¹(x) = (x − 2)/8'], ['f(x) = x² + 3', 'f(2) = 2² + 5'], ['a = 17, r = 0.25', 'S_(∞) = a/(1 − r)', 'S_(∞) = 18/(1 − 0.25)'],
+  ['4 × 10^(−5) × 8.6 × 10^(−4)', '34.4 × 10^(−18)'], ['9 × 10^(−7) × 9.4 × 10^(−7)', '84.6 × 10^(−14)', '8.45 × 10^(−13)'],
+  ['T = 80/l', 'T = 70/4'], ['y = 2x + 3', 'y = 2 × 4 + 5'], ['n² − 64 = 0', '(n − 8)(n − 8) = 0'], ['m² + 6m + 13 = 0', '(m − 3)² + 4 = 0'], ['HCF = 2 × 2 = 14'], ['f(9) = 729 − 7 × 81 + 4', 'f(9) = −166'], ['2 × 10⁷', '20000002']]) { could++; if (slipIn(L) >= 0) caught++; else quiet.push(L.at(-1)); }
 const bad = accused || caught < could * 0.9;
 console.log(quiet.length ? 'not found: ' + quiet.join(' ; ') : 'every slip found');
 console.log(bad ? `FAILED: ${accused} accused, ${caught} of ${could} slips found` : `layouts: ok, ${RIGHT.length} right layouts left alone, ${caught} of ${could} slips found`); process.exit(bad ? 1 : 0);

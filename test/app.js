@@ -124,7 +124,7 @@ let reader = null, jobN = 0;
 const jobs = new Map();
 function worker() {
   if (reader) return reader;
-  reader = new Worker('reader.worker.js?13bc477a');
+  reader = new Worker('reader.worker.js?60f418d2');
   reader.onmessage = ({ data }) => { jobs.get(data.id)?.(data.got); jobs.delete(data.id); };
   reader.onerror = () => { // try afresh next time
     reader.terminate(); reader = null;
@@ -135,7 +135,6 @@ function worker() {
 }
 const ask = line => new Promise(done => { jobs.set(++jobN, done); worker().postMessage({ id: jobN, ...line }); });
 let letters = recall('-letters', 'xy'); // the letters you use; others are taken to be numbers unless it is sure
-const isMaths = s => { try { parse(s.replace(/^\s*=(?=.)/, '')); return true; } catch { return false; } };
 let penUp = -1e9; // when the Pencil last left the page
 let penSeen = recall('-pencil', false), live = null; // live: the stroke or rub-out in progress
 
@@ -503,21 +502,31 @@ const TICK = 0.8;     // the chance that a line follows before it gets a tick
 const INK = 0.2;      // and the chance of that reading going by the ink alone: the maths may never earn a tick by itself
 const MAYBE = 0.15;   // between this and ASK, a slip is suspected but not sure enough to ask about. It gets a quiet …
 const LEGIBLE = 0.6;  // below this chance of having read a line right, it is called too messy
-const judgePage = texts => { const a = across(mark, texts), b = across(review, texts); return a.map((m, i) => (b[i].is === 'wrong' || b[i].is === 'note') && !b[i].maybe ? 'wrong' : m.is === 'ok' || m.fact || m.is === 'carried' ? 'ok' : m.is); };
-let readAs = '';
+let readAs = '', thinking = null; // thinking: a promise, while the worker is still choosing between the ways to read the page
+const chosen = new Map(); // what it chose for each page, or the promise of it
+function choice(key, page) {
+  if (page.every(l => l.alts.length < 2)) return readPage(page, judgePage); // nothing to choose
+  if (!chosen.has(key)) {
+    if (chosen.size > 100) chosen.clear();
+    chosen.set(key, ask({ page }).then(async got => { await atRest(); chosen.set(key, got || readPage(page.map(l => ({ alts: l.alts.slice(0, 1) })), judgePage)); refresh(); }));
+  }
+  return chosen.get(key);
+}
 function together() {
-  const all = rows(), said = li => li.querySelector('input').value;
+  const all = rows(), typedIn = li => li.querySelector('input').value;
   // Open to question: lines that have been read, and not corrected by hand since
-  const open = li => li.strokes.length && !li.pending && li.alts && li.was === said(li), ways = all.map(li => open(li) ? li.alts : [[said(li), 0]]), key = JSON.stringify(ways);
+  const open = li => li.strokes.length && !li.pending && li.alts && li.was === typedIn(li), ways = all.map(li => open(li) ? li.alts : [[typedIn(li), 0]]), key = JSON.stringify(ways);
   if (key === readAs && all.every(li => li.slip !== undefined)) return;
-  const got = readPage(ways.map(alts => ({ alts })), judgePage);
+  const got = choice(key, ways.map(alts => ({ alts })));
+  thinking = Array.isArray(got) ? null : got;
+  if (thinking) return;
   all.forEach((li, i) => {
     li.slip = got[i].slip; li.fine = got[i].ink >= INK ? got[i].ok : 0;
     if (!open(li)) return;
     if (li.alts.length > 1 || li.alts[0][1] < 0) li.sure = got[i].right >= LEGIBLE;
-    if (got[i].text !== said(li)) li.querySelector('input').value = li.was = got[i].text;
+    if (got[i].text !== typedIn(li)) li.querySelector('input').value = li.was = got[i].text;
   });
-  readAs = JSON.stringify(all.map(li => open(li) ? li.alts : [[said(li), 0]]));
+  readAs = JSON.stringify(all.map(li => open(li) ? li.alts : [[typedIn(li), 0]]));
 }
 // A line saved earlier is read again, to know how sure the reading is. What was corrected by hand stays as it is
 function again(li) {
@@ -536,7 +545,7 @@ function again(li) {
 function settled(li) {
   let above = li.previousElementSibling;
   while (above && !above.querySelector('input').value) above = above.previousElementSibling;
-  return [li, above].every(r => { if (r) again(r); return !r || (r !== busy && !r.pending && (r.alts || !r.strokes.length)); });
+  return !thinking && [li, above].every(r => { if (r) again(r); return !r || (r !== busy && !r.pending && (r.alts || !r.strokes.length)); });
 }
 // Finished, but too hard to read to say anything about
 const hazy = li => li !== busy && !li.pending && !!li.strokes.length && (li.sure === false || (li.slip >= MAYBE && li.slip < ASK && settled(li)));
@@ -608,6 +617,7 @@ $('check').onclick = async () => {
   const unread = rows().filter(li => li.pending);
   if (unread.length) toast('Reading…');
   await Promise.all(unread.map(li => { clearTimeout(li.wait); return readInk(li); }));
+  together(); await thinking;
   document.body.classList.add('reading'); page.classList.remove('hush');
   checked = true; refresh();
   const first = page.querySelector('.wrong, .note');

@@ -1,8 +1,8 @@
 // Reads a whole line of handwriting at once. A small transformer (the design behind large language models) looks at
 // every piece of ink together, so each symbol is judged by its neighbours. It runs here, on the device.
 
-// The sums that matter, as 409 bytes of WebAssembly (train/line/k.wat): about six times faster than JavaScript
-const CORE = 'AGFzbQEAAAABCwFgB39/f39/f38AAggBAWUBbQIAAQMCAQAHCgEGbGluZWFyAAAK5wIB5AIDBn8EewF/IAJBAnQhCwJAA0AgAUUNASADIQpBACEHIAAgC2ohEQJAA0AgByAFTw0B/QwAAAAAAAAAAAAAAAAAAAAAIQ0gDSEOIA0hDyANIRAgACEJA0AgDSAJ/QAEACAK/QAEAP3mAf3kASENIAlBEGohCSAKQRBqIQogCSARSQRAIA4gCf0ABAAgCv0ABAD95gH95AEhDiAJQRBqIQkgCkEQaiEKIAkgEUkEQCAPIAn9AAQAIAr9AAQA/eYB/eQBIQ8gCUEQaiEJIApBEGohCiAJIBFJBEAgECAJ/QAEACAK/QAEAP3mAf3kASEQIAlBEGohCSAKQRBqIQoLCwsgCSARSQ0ACyANIA795AEgDyAQ/eQB/eQBIQ0gBiAEIAdBAnRqKgIAIA39HwAgDf0fAZIgDf0fAiAN/R8DkpKSOAIAIAZBBGohBiAHQQFqIQcMAAsLIBEhACABQQFrIQEMAAsLCw==';
+// The sums that matter, as 1,525 bytes of WebAssembly (train/line/k2.mjs writes them): about ten times faster than JavaScript
+const CORE = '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';
 const byteArray = b64 => Uint8Array.from(atob(b64), c => c.charCodeAt(0));
 function loadReader(m) {
   const bytes = byteArray(m.data), at = {}, SPARE = 24e6; // room to work in, for the longest line
@@ -146,17 +146,42 @@ function norm(net, x, T, name) {
   }
   return y;
 }
-function attend(net, x, T, k) {
-  const { d, h } = net, q = linear(net, x, T, d, k + 'qkv', 3 * d), D = d / h, y = new Float32Array(T * d), w = new Float32Array(T), S = 1 / Math.sqrt(D);
-  for (let c = 0; c < h; c++) for (let t = 0; t < T; t++) {
-    const Q = t * 3 * d + c * D;
-    let top = -Infinity, sum = 0;
-    for (let u = 0; u < T; u++) { const K = u * 3 * d + d + c * D; let a = 0; for (let i = 0; i < D; i++) a += q[Q + i] * q[K + i]; w[u] = a * S; if (w[u] > top) top = w[u]; }
-    for (let u = 0; u < T; u++) sum += w[u] = Math.exp(w[u] - top);
-    const Y = t * d + c * D;
-    for (let u = 0; u < T; u++) { const a = w[u] / sum; if (a < 1e-5) continue; const V = u * 3 * d + 2 * d + c * D; for (let i = 0; i < D; i++) y[Y + i] += a * q[V + i]; }
+// Each of T rows looks at M others and takes more from those that matter to it. q, k and v lie in one array, `step` apart, from `at` on
+function lookOver(net, T, M, [q, k, v], step, at) {
+  const { f, core, d, h } = net, D = d / h, P = Math.ceil(M / 4) * 4, S = 1 / Math.sqrt(D), y = new Float32Array(T * d);
+  if (!core) { // an old browser
+    const w = new Float32Array(M);
+    for (let c = 0; c < h; c++) for (let t = 0; t < T; t++) {
+      const Q = t * step + at[0] + c * D;
+      let top = -Infinity, sum = 0;
+      for (let u = 0; u < M; u++) { const K = u * step + at[1] + c * D; let a = 0; for (let i = 0; i < D; i++) a += q[Q + i] * k[K + i]; w[u] = a * S; if (w[u] > top) top = w[u]; }
+      for (let u = 0; u < M; u++) sum += w[u] = Math.exp(w[u] - top);
+      for (let u = 0; u < M; u++) { const a = w[u] / sum; if (a < 1e-5) continue; const V = u * step + at[2] + c * D; for (let i = 0; i < D; i++) y[t * d + c * D + i] += a * v[V + i]; }
+    }
+    return y;
   }
-  return linear(net, y, T, d, k + 'o', d);
+  // The same as two big multiplications: how well each q fits each k, and then the shares times v. Rows are padded to a multiple of 4
+  const Q = net.free / 4, K = Q + T * D, V = K + P * D, A = V + D * P, zero = A + T * P, Y = zero + Math.max(P, D);
+  f.fill(0, K, A); f.fill(0, zero, Y);
+  for (let c = 0; c < h; c++) {
+    for (let t = 0; t < T; t++) for (let i = 0, a = t * step + at[0] + c * D, b = Q + t * D; i < D; i++) f[b + i] = q[a + i];
+    for (let u = 0; u < M; u++) for (let i = 0, a = u * step + at[1] + c * D, e = u * step + at[2] + c * D, b = K + u * D; i < D; i++) { f[b + i] = k[a + i] * S; f[V + i * P + u] = v[e + i]; }
+    core(Q * 4, T, D, K * 4, zero * 4, P, A * 4);
+    for (let t = 0, a = A; t < T; t++, a += P) {
+      let top = -Infinity, sum = 0;
+      for (let u = a; u < a + M; u++) if (f[u] > top) top = f[u];
+      for (let u = a; u < a + M; u++) sum += f[u] = Math.exp(f[u] - top);
+      for (let u = a; u < a + M; u++) f[u] /= sum;
+      for (let u = a + M; u < a + P; u++) f[u] = 0;
+    }
+    core(A * 4, T, P, V * 4, zero * 4, D, Y * 4);
+    for (let t = 0; t < T; t++) for (let i = 0, a = Y + t * D, b = t * d + c * D; i < D; i++) y[b + i] = f[a + i];
+  }
+  return y;
+}
+function attend(net, x, T, k) {
+  const { d } = net, q = linear(net, x, T, d, k + 'qkv', 3 * d);
+  return linear(net, lookOver(net, T, T, [q, q, q], 3 * d, [0, d, 2 * d]), T, d, k + 'o', d);
 }
 // The chance (as a log) of each token at each piece of ink
 function look(net, list) {
@@ -214,13 +239,13 @@ function written_(net, ids) {
 }
 // ---------- one line, read ----------
 
-const NEVER = /[!'ΣΔ∞]/; // things the checker has no use for by hand
+const NEVER = /[!ΣΔ∞]/; // things the checker has no use for by hand
 const SPECK = 9;     // pixels
 // What a reading's score is made of. A sign not used on this page yet costs something: an s is usually a 5, an X an x.
 // pen: with the pen reader alone, set by hand. both: with the picture reader too, fitted together on 1,490 practice lines (fit.py), then leant towards ordinary school letters
 const WEIGH = {
   pen: { ink: 1, usual: 0.25, length: 0.35, picture: 0, capital: -5, greek: -5, k: -6.5, letter: -3.5, digit: -3.5, small: -5, square: -3 },
-  both: { ink: 0.74, usual: 0.05, length: 0.5, picture: 0.38, capital: -1.1, greek: -1.5, k: -1.9, letter: -0.9, digit: -2, small: -2.4, square: -2.2 },
+  both: { ink: 0.66, usual: 0.04, length: 0.5, picture: 0.38, capital: -0.9, greek: -1.5, k: -1.9, letter: -0.8, digit: -2, small: -2.35, square: -2.2 },
 };
 // 5 and s, 1 and l, 0 and o, 2 and z, 9 and q look the same by hand, and numbers are far commoner
 const signKind = c => c === '_' ? 'small' : c > 'z' ? 'greek' : c === 'k' ? 'k' : 'slozqSOZI'.includes(c) ? 'digit' : c < 'a' ? 'capital' : 'letter';

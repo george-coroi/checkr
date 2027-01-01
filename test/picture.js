@@ -74,7 +74,7 @@ function matchPicture(pic, seen, guesses) {
   for (let l = 0; l < L; l++) {
     const k = `d${l}.`, s = norm(pic, x, T, k + 'n1');
     plus(lookAt(pic, linear(pic, s, T, d, k + 's.q', d), T, linear(pic, s, T, d, k + 's.k', d), linear(pic, s, T, d, k + 's.v', d), t => [home[t], t + 1], k + 's'));
-    plus(lookAt(pic, linear(pic, norm(pic, x, T, k + 'n2'), T, d, k + 'x.q', d), T, ...seen.layers[l], () => [0, seen.M], k + 'x'));
+    plus(linear(pic, lookOver(pic, T, seen.M, [linear(pic, norm(pic, x, T, k + 'n2'), T, d, k + 'x.q', d), ...seen.layers[l]], d, [0, 0, 0]), T, d, k + 'x.o', d));
     plus(linear(pic, gelu(linear(pic, norm(pic, x, T, k + 'n3'), T, d, k + 'f1', 4 * d)), T, 4 * d, k + 'f2', d));
   }
   const C = END + 1, y = linear(pic, norm(pic, x, T, 'n'), T, d, 'o', C);

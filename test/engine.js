@@ -47,13 +47,13 @@ const plainer = s => s
   .replace(/(?<![\d.])\d{1,3}(?:,\d{3})+(?![\d])/g, m => m.replace(/,/g, ''))
   .replace(/(\d+)\.(\d{2,})\s*(?:\.{2,}|…)/g, (_, a, b) => forever(a, b))
   .replace(/³√|∛/g, 'cbrt').replace(/≡/g, '=')
-  .replace(/(?<![\d.\w)^]\s*|[\w)]\s*\^\s*)(\d+)(?:\s+(\d+)\s*\/\s*(\d+)(?![\d.])|\s*\(\((\d+)\)\/\((\d+)\)\)|\s+\((\d+)\/(\d+)\))/g, (m, w, a, b, c, d, e, f) => { // 2⅓ is 2 + ⅓
+  .replace(/(?:(?<=\b(?:or|and)\s+)|(?<![\d.\w)^]\s*|[\w)]\s*\^\s*))(\d+)(?:\s+(\d+)\s*\/\s*(\d+)(?![\d.])|\s*\(\((\d+)\)\/\((\d+)\)\)|\s+\((\d+)\/(\d+)\))/g, (m, w, a, b, c, d, e, f) => { // 2⅓ is 2 + ⅓
     const [n, t] = [a ?? c ?? e, b ?? d ?? f];
     return +n < +t ? `(${w}+${n}/${t})` : m;
   });
 // x₀, u_(n+1), v_2: a letter with a small sign under it is one name. (log_(2) and the limits on ∫ are not)
 const SUBS = { 0: '₀', 1: '₁', 2: '₂', 3: '₃', 4: '₄', 5: '₅', 6: '₆', 7: '₇', 8: '₈', 9: '₉', '+': '₊', '-': '₋', a: 'ₐ', e: 'ₑ', h: 'ₕ', i: 'ᵢ', j: 'ⱼ', k: 'ₖ', l: 'ₗ', m: 'ₘ', n: 'ₙ', o: 'ₒ', p: 'ₚ', r: 'ᵣ', s: 'ₛ', t: 'ₜ', u: 'ᵤ', v: 'ᵥ', x: 'ₓ' };
-const under = s => s.replace(/(?<!lo)([a-zA-Zθαβλμ])_(?:\(([\w+−\s-]+)\)|(\w))/g, (m, a, b, c) => (b &&= b.replace(/\s/g, '').replace(/−/g, '-'),  [...(b || c)].every(x => SUBS[x]) ? a + [...(b || c)].map(x => SUBS[x]).join('') : asName('', `${a}_(${b || c})`)));
+const under = s => s.replace(/(?<!lo)([a-zA-Zθαβλμ])_(?:\(([\w+−\s∞-]+)\)|([\w∞]))/g, (m, a, b, c) => (b &&= b.replace(/\s/g, '').replace(/−/g, '-'),  [...(b || c)].every(x => SUBS[x]) ? a + [...(b || c)].map(x => SUBS[x]).join('') : asName('', `${a}_(${b || c})`)));
 const LOW = new RegExp(`[a-zA-Zθαβλμ][${Object.values(SUBS).join('')}]+`, 'g');
 const tidy = s => unitless(plainer(under(s).replace(LOW, m => asName('', m))).replace(NAME, asName))
   .replace(/÷/.test(s) ? /(?<![\w.)])(\d+|[a-z])\s*\/\s*(\d+|[a-z])(?![\w.(])/g : /(?!)/g, '($1/$2)') // 2/3 ÷ 4/5 is one fraction divided by another
@@ -260,7 +260,7 @@ function value(n, env) {
   }
 }
 
-const near = (a, b) => Math.abs(a - b) <= 1e-7 * (1 + Math.abs(a) + Math.abs(b));
+const near = (a, b) => Math.abs(a - b) <= 1e-7 * (1 + Math.abs(a) + Math.abs(b)) && (a === b || !(Number.isInteger(a) && Number.isInteger(b) && Math.abs(a) < 1e9)); // 20000002 is not 2 × 10⁷
 
 const relTrue = ({ l, op, r }, env) => {
   const a = value(l, env), b = value(r, env);
@@ -379,7 +379,8 @@ function sameExpr(a, b) {
     if (t > 7) for (const v in env) env[v] = -env[v] - 0.31;
     const p = value(a, env), q = value(b, env);
     if (!isFinite(p) || !isFinite(q)) continue;
-    if (!near(p, q)) return false;
+    const size = Math.max(Math.abs(p), Math.abs(q)); // 3.4 × 10⁻⁸ is not 3.4 × 10⁻¹⁸, small as both are
+    if (!near(p, q) || (!vars.size && size < 1e-4 && size > 1e-15 && Math.abs(p - q) > 1e-6 * size)) return false;
     seen++;
   }
   return seen ? true : null;
@@ -399,11 +400,17 @@ function unknown(a, b) {
 // A number written out, like -3.52, and how far off it may be if it was rounded
 function written(n) {
   if (n[0] === '*' && n[1][0] === 'num' && n[1][1] === -1) { const w = written(n[2]); return w && { v: -w.v, give: w.give }; }
-  return n[0] === 'num' ? { v: n[1], give: n[2] ? 0.5000001 * 10 ** -n[2] : 1e-6 * (1 + Math.abs(n[1])) } : null;
+  return n[0] === 'num' ? { v: n[1], give: n[2] ? 0.5000001 * 10 ** -n[2] : 1e-9 * (1 + Math.abs(n[1])) } : null;
 }
 // Is w a fair way to write x? Exactly, to as many decimal places as it has, or rounded to 2 significant figures or more: 311 for 311.018.
 // An answer that comes out short, like 31.25, has no need of rounding to a whole number, so 31 is still a slip
-const fair = (x, w) => Math.abs(x - w.v) <= w.give || (Number.isInteger(w.v) && Math.abs(w.v) >= 10 && Math.abs(x * 1000 - Math.round(x * 1000)) > 1e-4 && [2, 3, 4, 5, 6].some(k => near(w.v, +x.toPrecision(k))));
+const fair = (x, w) => Math.abs(x - w.v) <= w.give || (Number.isInteger(w.v) && Math.abs(w.v) >= 10 && Math.abs(x * 1000 - Math.round(x * 1000)) > 1e-4 && [2, 3, 4, 5, 6].some(k => near(w.v, +x.toPrecision(k))))
+  || (Number.isInteger(w.v) && Math.abs(w.v) >= 100 && [3, 4, 5].some(k => near(w.v, +x.toPrecision(k)))); // 863 for 863.28: three figures, as in physics
+// c² = 169 + 144 − 16.33: how far off a sum may be because of the decimals in it
+const slack = n => !Array.isArray(n) ? 0 : n[0] === 'num' ? (n[2] ? 0.5000001 * 10 ** -n[2] : 0) : n[0] === '+' || n[0] === '-' ? slack(n[1]) + slack(n[2])
+  : n[0] === '*' ? Math.abs(value(n[1], {})) * slack(n[2]) + Math.abs(value(n[2], {})) * slack(n[1])
+  : n[0] === 'fn' && n[1] === 'sqrt' ? slack(n[2]) / (2 * Math.sqrt(value(n[2], {}))) : 0;
+const fairSum = (x, n) => { const w = written(n), s = w ? 0 : slack(n); return w ? fair(x, w) : s > 0 && s < 0.002 * Math.abs(x) && Math.abs(x - value(n, {})) <= s; }; // 0.2 × 38 is not 0.2 × 40 rounded
 const isAnswer = r => r.op === '=' && r.l[0] === 'var' && !varsOf(r.r).size;
 // A formula with an angle in it: false when it is only about one letter, or true when neither side can be sampled
 function turning(a, b) {
@@ -465,6 +472,7 @@ function antiderivative(f, F, v) {
 function compare(a, b) {
   if (!!a.expr !== !!b.expr) return { is: 'unrelated' };
   if ([...trees(a), ...trees(b)].some(hasInt)) return compareIntegrals(a, b);
+  if (a.vars.size && b.vars.size && [a, b].every(x => one(x) && sameExpr(one(x).l, one(x).r))) return { is: 'same', v: unknown(a, b) }; // sin²θ + cos²θ = 1: true whatever θ is
   if (!a.expr && [...trees(a), ...trees(b)].some(hasTrigVar)) {
     const v = turning(a, b);
     if (!v) return compareTrig(a, b);
@@ -495,22 +503,34 @@ function compare(a, b) {
   }
   // In a formula, r = √(A/π) is fine: lengths are not negative
   if (many && kept && !gained.length && lost.every(x => x < 0)) return { is: 'same', v };
-  if (!kept && !lost.length && !gained.length) return { is: many ? 'unsure' : 'same', v };
+  if (!kept && !lost.length && !gained.length) { // neither has an answer
+    if (many) return { is: 'unsure', v };
+    const [f, g] = [p1, q1].map(e => e && e.op === '=' && ['-', e.l, e.r]);
+    if (!f || !g || inStep(f, g)) return { is: 'same', v };
+    const [m, n] = [f, g].map(t => poly(t, v));
+    return { is: m && n && m.length === n.length ? 'different' : 'unsure', v };
+  }
   const is = !lost.length && !gained.length ? 'same'
     : many || !isEq(a) || !isEq(b) || !kept ? 'different'
     : !gained.length ? 'fewer' : !lost.length ? 'more' : 'different';
   return { is, lost, gained, v };
 }
 
+// 2x² + 8 and x² + 4: one is the other times a number
+function inStep(f, g) {
+  const v = [...varsOf(f)], k = SAMPLES.slice(0, 5).map((_, t) => { const env = sampleEnv(new Set(v), t); return value(f, env) / value(g, env); });
+  return k.every(x => isFinite(x) && near(x, k[0]));
+}
 // x = 3.33 after 3x = 10: right, just rounded
 function roundedFrom(a, b, lengths) {
   if (a.expr && b.expr) { const w = !a.vars.size && b.expr[2] && written(b.expr) || (!a.vars.size && b.expr[0] === '*' && written(b.expr)); const x = value(a.expr, {}), short = a.expr[0] !== 'num' && near(x * 100, Math.round(x * 100)) && /^-?0*\.?0*[1-9]0*$/.test(b.text.replace(/\s/g, ''));
-    return !!w && !(short && !near(x, w.v)) && fair(x, w); }
-  const p = one(a), n = one(b), w = n && written(n.r); // sin(x) = 8sin(75)/12, then sin(x) = 0.644
-  if (p && w && !varsOf(p.r).size && varsOf(n.l).size && sameExpr(p.l, n.l)) return fair(value(p.r, {}), w);
+    return w ? !(short && !near(x, w.v)) && fair(x, w) : !a.vars.size && !b.vars.size && fairSum(x, b.expr); }
+  const p = one(a), n = one(b); // sin(x) = 8sin(75)/12, then sin(x) = 0.644
+  if (p && n && !varsOf(p.r).size && !varsOf(n.r).size && varsOf(n.l).size && (written(n.r) || slack(n.r)) && sameExpr(p.l, n.l)) return fairSum(value(p.r, {}), n.r);
   if (!b.alts || !a.alts || a.vars.size !== 1 || !isEq(a) || !isEq(b)) return false;
   const v = [...a.vars][0];
   const roots = uniq(a.alts.flat().flatMap(r => switches(r, v, {}))).filter(x => holds(a, { [v]: x }) && (!lengths || x > 0));
+  if (b.alts.length === 1 && n && isAnswer(n) && !written(n.r) && roots.filter(x => x > 0).some(x => fairSum(x, n.r))) return true; // a = √(510.16)
   return b.alts.length === roots.length && b.text.split(' or ').every(p => {
     const m = p.match(/^\s*(\w)\s*=\s*(-?\s*\d*\.(\d+))\s*$/);
     return m && m[1] === v && roots.some(x => Math.abs(x - +m[2].replace(/\s/g, '')) <= 0.5000001 * 10 ** -m[3].length);
@@ -540,6 +560,30 @@ function asFraction(k) {
   return null;
 }
 const tryParse = s => { try { return parse(s); } catch { return null; } };
+// The parts of a text between commas, leaving commas inside brackets alone
+function between(s) {
+  const out = [''];
+  let deep = 0;
+  for (const c of s) { deep += (c === '(') - (c === ')'); if (c === ',' && !deep) out.push(''); else out[out.length - 1] += c; }
+  return out;
+}
+// (−4, 7) is a point: its two halves, or null if this is not one
+function pointOf(text) {
+  const s = text.trim();
+  let deep = 0;
+  if (s[0] !== '(' || s.at(-1) !== ')' || [...s].some((c, i) => { deep += (c === '(') - (c === ')'); return !deep && i < s.length - 1; })) return null;
+  const halves = between(s.slice(1, -1));
+  return halves.length === 2 && halves.every(h => tryParse(h)?.expr) ? halves : null;
+}
+// (1, 3), (−9, 8), or a sequence: 10, 13, 16
+const isList = text => { const all = between(text); return all.length > 1 && (all.every(pointOf) || (all.length > 2 && all.every(t => /^\s*-?\d+(?:\.\d+)?\s*$/.test(t)))); };
+// Could a reading be a line of maths? "= 3x + 6" carries on from the line above
+function isMaths(text) {
+  const s = text.replace(/[−–—]/g, '-').replace(/^\s*=(?=.)/, '');
+  let deep = 0;
+  for (const c of s) { deep += (c === '(') - (c === ')'); if (deep < 0) return false; }
+  return !deep && !/\d\.\d+\.\d/.test(s) && (!!tryParse(s) || !!pointOf(s) || isList(s));
+}
 
 // Smallest single change to `text` that makes `ok` true. `targets` gives [relation or expr, env, goal] to solve for a number.
 function repair(text, ok, solveFor) {
@@ -1009,6 +1053,16 @@ function plugged(a, b, put = {}) {
   if (a[0] === 'num' && b[0] === 'num') return near(a[1], b[1]);
   return a[0] === b[0] && a.length === b.length && a.slice(1).every((c, i) => Array.isArray(c) ? Array.isArray(b[i + 1]) && plugged(c, b[i + 1], put) : c === b[i + 1]);
 }
+// The same shape with numbers where the letters were, but one other number has changed: [what it was, what it is now]
+function miscopied(a, b) {
+  const odd = []; let put = 0;
+  const walk = (p, q) => {
+    if (p[0] === 'var') { if (varsOf(q).size) return q[0] === 'var' && q[1] === p[1]; put++; return q[0] === 'num'; }
+    if (p[0] === 'num' && q[0] === 'num') { if (!near(p[1], q[1])) odd.push([p[1], q[1]]); return true; }
+    return p[0] === q[0] && p.length === q.length && p.slice(1).every((c, i) => Array.isArray(c) ? Array.isArray(q[i + 1]) && walk(c, q[i + 1]) : c === q[i + 1]);
+  };
+  return walk(a, b) && put && odd.length === 1 && odd[0].every(x => Math.abs(x) !== 1) ? odd[0] : null;
+}
 const signsIn = n => !Array.isArray(n) ? 0 : ('+-*/^'.includes(n[0]) && !(n[0] === '*' && n[1][1] === -1) ? 1 : 0) + n.reduce((s, c) => s + signsIn(c), 0);
 // 3 × 4 = 12 + 5 = 17: the = is doing two jobs, but the working is sound
 const runOn = l => l.alts.length === 1 && l.alts[0].length > 1 && l.alts[0].every(r => r.op === '=') && l.alts[0].every((r, i, all) => {
@@ -1017,7 +1071,7 @@ const runOn = l => l.alts.length === 1 && l.alts[0].length > 1 && l.alts[0].ever
 }) && near(value(l.alts[0].at(-1).l, {}), value(l.alts[0].at(-1).r, {}));
 function markAll(lines) {
   const out = [];
-  let prev = null, base = null, wrongAt = 0, q = null, loose = false, whole = null, carry = null;
+  let prev = null, base = null, wrongAt = 0, q = null, loose = false, whole = null, carry = null, spot = null, seq = null;
   // How to read this question, from everything in it
   const setAbout = i => {
     let z = i; while (z < lines.length && lines[z].trim()) z++;
@@ -1028,8 +1082,17 @@ function markAll(lines) {
   };
   lines.forEach((raw, i) => {
     const text = raw.replace(/[−–—]/g, '-').trim();
-    if (!text) { prev = base = q = null; wrongAt = 0; loose = false; whole = carry = null; return out.push({ is: 'blank' }); }
+    if (!text) { prev = base = q = null; wrongAt = 0; loose = false; whole = carry = spot = seq = null; return out.push({ is: 'blank' }); }
     if (!i || !lines[i - 1].trim()) setAbout(i);
+    const was = spot, listing = text.replace(/^=/, '');
+    spot = pointOf(listing);
+    if (spot) { // ((1 − 9)/2, (3 + 8)/2), then (−4, 5.5): each half by itself
+      const same = was?.some(h => /[-+×÷*/^√(]/.test(h.trim().replace(/^-/, ''))) && spot.map((h, n) => { const [a, b] = [was[n], h].map(tryParse); return compare(a, b).is === 'same' || roundedFrom(a, b); });
+      if (!same) return out.push({ is: 'start' });
+      if (same.every(Boolean)) return out.push({ is: 'ok' });
+      return out.push({ is: 'wrong', kind: 'sum', ...(asking === i && { why: `The ${same[0] ? 'second' : 'first'} number in the bracket does not match the line above.` }) });
+    }
+    if (isList(listing)) { const all = between(listing).map(Number); if (!seq && all.every(isFinite)) seq = all; return out.push({ is: 'start' }); }
     const from = prev && (/=/.test(prev.text) ? prev.text.split(REL).at(-1) : prev.text);
     const run = /^\s*=[^=<>≤≥]+=/.test(text) && prev && !REL.test(text.replace(/=/g, '')) ? text.split('=').filter(t => t.trim()).map(t => `=${t}`) : null; // = A = B = C carries on from above, one step at a time
     const chain = run ? [from, ...run] : text.split(/→|⇒/).map(t => t.trim()).filter(Boolean);
@@ -1077,7 +1140,7 @@ function markAll(lines) {
     const say = m => { out.push(m); if (['ok', 'start', 'note', 'unsure'].includes(m.is)) { wrongAt = 0; q.seen.push(line); const a = one(line); if (a && isAnswer(a) && m.is !== 'unsure') q.known[a.l[1]] = a.r; } };
     const wrong = (kind, fix, more, found) => {
       // It may follow from a line further up: x² + 5x + 6 = 0, then the formula, then straight to the answers
-      if (line.alts && line.vars.size && q.seen.some(p => p !== base && p.alts && earned(p, line) && compare(p, line).is === 'same')) { prev = base = line; return say({ is: 'ok' }); }
+      if (line.alts && line.vars.size && q.seen.some(p => p !== base && p.alts && earned(p, line) && (compare(p, line).is === 'same' || (p.vars.size === 1 && roundedFrom(p, line, q.lengths))))) { prev = base = line; return say({ is: 'ok' }); }
       out.push({ is: 'wrong', kind, fix, ...(asking === i && { why: more?.known || because(kind, base, line, found, more) }) }); prev = line; wrongAt = i + 1; };
 
     // Something like 3/4 + 1/6 = 11/12 is right or wrong by itself
@@ -1099,6 +1162,18 @@ function markAll(lines) {
       }
       if (prev) return out.push({ is: isFact(line) ? 'ok' : 'start' });
     }
+    if (seq) { // 10, 13, 16, then 3n + 7: the rule has to give the numbers. 3n by itself is only the first half of it
+      const rule = line.expr || (one(line)?.l[0] === 'var' && one(line).l[1] !== 'n' && one(line).r), c = rule && varsOf(rule).size === 1 && varsOf(rule).has('n') && poly(rule, 'n');
+      if (c && c.length > 1) {
+        const k = seq.findIndex((x, j) => !near(value(rule, { n: j + 1 }), x));
+        if (k < 0) { if (prev) prev = base = line; else start(); return out.push({ is: 'ok' }); }
+        if (!near(c[0], 0)) { if (!prev) start(); return out.push({ is: 'wrong', kind: 'sum', ...(asking === i && { why: `Put n = ${k + 1} into your rule. Number ${k + 1} in the list is ${say_(seq[k])}.` }) }); }
+      }
+    }
+    if (line.alts?.length === 1 && line.alts[0].length > 1 && line.alts[0].slice(1).some(e => e.op === '=' && !varsOf(e.l).size && !varsOf(e.r).size && !relTrue(e, {}) && !fairSum(value(e.l, {}), e.r)) && !runOn(line)) { // HCF = 2 × 2 = 14
+      if (!prev) start();
+      return out.push({ is: 'wrong', kind: 'sum', ...(asking === i && { why: 'The two sides of the last = are not the same number. Work that sum out again.' }) });
+    }
     const first = !prev;
     if (first) {
       const of = text.match(/(\d+\.?\d*)\s*%\s*(?:of|×|\*)\s*£?\s*(\d+\.?\d*)/) || text.match(/()£?(\d+\.?\d*)\s*(?:×|\*)\s*\d+\.?\d*\s*%/);
@@ -1107,12 +1182,30 @@ function markAll(lines) {
       return out.push({ is: 'start', fact: isFact(line) }); // sin(90) = 1 is right all by itself
     }
 
+    const named_ = /^([fgh]{1,2}(?:\^\(?-1\)?)?\([^()=]+\))=([^=]+)$/.exec(text.replace(/\s/g, '').replace(/⁻¹/g, '^-1')), had = named_ && prev?.said && /^([fgh]{1,2}(?:\^\(?-1\)?)?\([^()=]+\))=([^=]+)$/.exec(prev.said.replace(/[−–—]/g, '-').replace(/\s/g, '').replace(/⁻¹/g, '^-1'));
+    const two = named_ && /^([fgh])([fgh])\(([a-z])\)$/.exec(named_[1]), back = named_ && /^([fgh])\^\(?-1\)?\(([a-z])\)$/.exec(named_[1]), [f_, g_] = two ? [about.defs[two[1]], about.defs[two[2]]] : back ? [about.defs[back[1]], true] : [];
+    const right_ = f_ && g_ && tryParse(named_[2]);
+    if (right_?.expr) { // fg(x) is f with all of g(x) put in, and f⁻¹(x) undoes f
+      const fine = two ? sameExpr(subst(f_.tree, f_.v, subst(g_.tree, g_.v, ['var', two[3]])), right_.expr) : sameExpr(subst(f_.tree, f_.v, right_.expr), ['var', back[2]]);
+      if (fine !== null) {
+        prev = base = line;
+        return fine ? say({ is: 'ok' }) : out.push({ is: 'wrong', kind: 'sum', ...(asking === i && { why: two ? `Start with ${two[2]}(${two[3]}), and put all of it into ${two[1]} where the ${f_.v} is.` : `Try a number: put it into ${back[1]}, then put the answer into this line. You should get your number back.` }) });
+      }
+    }
+    if (had && had[1] === named_[1]) {
+      const [a, b] = [had[2], named_[2]].map(tryParse);
+      if (a?.expr && b?.expr && doesSums(a) && a.vars.size === b.vars.size && [...a.vars].every(v => b.vars.has(v))) {
+        const fine = compare(a, b).is === 'same' || roundedFrom(a, b);
+        prev = base = line;
+        return fine ? say({ is: 'ok' }) : out.push({ is: 'wrong', kind: 'sum', ...(asking === i && { why: named(a, b, named_[2])?.why || 'The right-hand side is not equal to the one on the line above.' }) });
+      }
+    }
     const lengthy = l => /^[^=]*=/.test(l.text) && l.vars.size === 1 && (l.text.match(/\d\s*\^\s*\(?2/g) || []).length > 1 && /[a-z]\s*\^\s*\(?2/i.test(l.text);
     if (/^\s*[fgh]\([a-z]\)\s*=/.test(text) && one(line) && one(line).l[1] !== one(base)?.l[1]) { prev = base = line; define(); return say({ is: 'start' }); } // another function
 
     // ---- differentiating, and what is done with the result ----
     const r = one(line) || (line.alts?.length === 1 && line.alts[0].every(x => x.op === '=') ? line.alts[0][0] : null), rest = line.alts?.[0]?.slice(1) || [];
-    const answersIn = () => { if (line.alts?.every(alt => alt.length === 1 && isAnswer(alt[0]) && alt[0].l[1] === (q.def?.v ?? alt[0].l[1]))) q.xs = line.alts.map(alt => value(alt[0].r, {})); };
+    const answersIn = () => { if (line.alts?.every(alt => alt.length === 1 && isAnswer(alt[0]) && alt[0].l[1] === (q.def?.v ?? alt[0].l[1]))) { q.xs = line.alts.map(alt => value(alt[0].r, {})); q.xOf = line.alts[0][0].l[1]; } };
     if (r && q.def && r.l[0] === 'var' && (r.l[1] === DY || r.l[1] === DDY)) {
       const { tree, v } = q.def;
       let d; try { d = diff(tree, v); if (r.l[1] === DDY) d = diff(d, v); } catch { return say({ is: 'unsure' }); }
@@ -1133,12 +1226,12 @@ function markAll(lines) {
       const c = compare(turningPoint, line).is, side = [r.l, r.r].some(t => varsOf(t).size && sameExpr(t, q.slope));
       if (c === 'same' || side) { q.slope = null; prev = base = line; answersIn(); return say({ is: 'ok' }); }
       if (c === 'fewer') { q.slope = null; prev = base = line; answersIn(); return say({ is: 'note', kind: 'lost', v: q.def.v, lost: [] }); }
-      if ([r.l, r.r].some(t => t[0] === 'num' && t[1] === 0)) { const had = polyText(poly(q.slope, q.def.v) || [], q.def.v); q.slope = null; return wrong('other', undefined, { slope: had === '0' ? null : had }); }
+      if (!isAnswer(r) && [r.l, r.r].some(t => t[0] === 'num' && t[1] === 0)) { const had = polyText(poly(q.slope, q.def.v) || [], q.def.v); q.slope = null; return wrong('other', undefined, { slope: had === '0' ? null : had }); }
       if (isAnswer(r)) { answersIn(); prev = line; return say({ is: 'start' }); } // "when x = 3"
       q.slope = null; prev = base = line;
       return say({ is: 'unsure' });
     }
-    if (!q.system && q.def && q.xs.length && line.alts?.every(([x]) => isAnswer(x) && x.l[1] === q.def.name)) { // so y = ...
+    if (!q.system && q.def && q.xs.length && q.xOf === q.def.v && line.alts?.every(([x]) => isAnswer(x) && x.l[1] === q.def.name)) { // so y = ...
       if (!line.alts.every(alt => alt.slice(1).every(x => relTrue(x, {})))) return wrong('sum');
       const fits = line.alts.every(([x]) => { const n = value(x.r, {}), w = written(x.r) || { v: n, give: 1e-6 * (1 + Math.abs(n)) }; return q.xs.some(at => fair(value(q.def.tree, { [q.def.v]: at }), w)); });
       prev = line;
@@ -1187,10 +1280,14 @@ function markAll(lines) {
     }
     const viaPrev = prev !== base ? compare(prev, line).is : '';
     // Working on from a rounded number: right, as long as it follows from that
-    if (loose && !wrongAt && (viaPrev === 'same' || roundedFrom(prev, line, q.lengths))) { prev = line; return say({ is: 'ok' }); }
+    if (loose && !wrongAt && (viaPrev === 'same' || (viaPrev === 'fewer' && compare(prev, line).lost.every(x => x < 0)) || roundedFrom(prev, line, q.lengths))) { prev = line; return say({ is: 'ok' }); }
     if (wrongAt && (viaPrev === 'same' || roundedFrom(prev, line))) {
       prev = line;
       return out.push({ is: 'carried' });
+    }
+    if (c.is === 'fewer' && !wrongAt && one(line) && one(base) && one(line).r[0] === 'num' && one(line).r[1] === 0 && one(line).l[0] === '*' && varsOf(one(line).l[1]).size && varsOf(one(line).l[2]).size) {
+      const size_ = e => poly(['-', e.l, e.r], c.v)?.findLastIndex(k => !near(k, 0));
+      if (size_(one(base)) > 1 && size_(one(line)) === size_(one(base))) return wrong('factor');
     }
     if (c.is === 'fewer') {
       prev = line; answersIn();
@@ -1208,12 +1305,25 @@ function markAll(lines) {
     }
     const fix = briefly(`${base.text}|${line.text}|${text}`, () => findFix(base, line, tail ? text.slice(1) : text));
     if (line.alts && base.alts && !wrongAt) {
-      if (isGiven(q, line, fix, base)) { q.given.push(line); q.system = true; prev = line; answersIn(); return say({ is: 'start' }); }
+      const was_ = one(base), now_ = one(line), copied = was_ && now_ && line.vars.size < base.vars.size && sameExpr(was_.l, now_.l) && miscopied(was_.r, now_.r);
+      if (copied) return wrong('other', undefined, { known: `The ${say_(copied[0])} on the line above has become ${say_(copied[1])} here.` });
+      // y = 4x − 6, then 8x + 2y = 12: one sign away from the same line, but the next line uses both
+      const then = !isGiven(q, line, fix, base) && base.vars.size === 2 && line.vars.size === 2 && lines[i + 1]?.trim() && tryParse(lines[i + 1]), both = then?.alts && solveAll([base, line]);
+      if ((both?.length && agrees(then, both) && compare(base, then).is !== 'same' && compare(line, then).is !== 'same') || isGiven(q, line, fix, base)) { q.given.push(line); q.system = true; prev = line; answersIn(); return say({ is: 'start' }); }
       // A = πr² then A = π × 5²: numbers have gone in, and only the student knows which
       if (one(line) && line.vars.size && line.vars.size < base.vars.size && [...line.vars].every(v => base.vars.has(v))) { prev = base = line; q.setup = false; q.lengths ||= lengthy(line); return say({ is: 'start' }); }
     }
     // Before a line is called wrong, is there a fair way to read it that makes it right?
     const again = () => { prev = base = line; q.setup = false; define(); };
+    if (!wrongAt && line.alts && base.alts && line.vars.size === 2 && base.vars.size === 2 && one(base)?.l[0] === 'var') { // y = 8x + 9, then x = 8y + 9: looking for the inverse
+      const [a, b] = base.vars, swap = t => subst(subst(subst(t, a, ['var', '\uE7FF']), b, ['var', a]), '\uE7FF', ['var', b]), e = one(base), now = one(line);
+      if (now && sameExpr(swap(e.l), now.l) && sameExpr(swap(e.r), now.r)) { again(); return say({ is: 'start' }); }
+    }
+    if (!wrongAt && one(line) && one(base) && one(line).l[0] === 'var' && one(base).l[0] === 'var' && one(line).l[1] === one(base).l[1] && varsOf(one(line).r).size === 1) { // y = x² + 3x − 18 and y = x − 3: a curve and a line, not a step
+      const v = [...varsOf(one(line).r)][0], size_ = t => varsOf(t).size === 1 && varsOf(t).has(v) ? poly(t, v)?.findLastIndex(c => !near(c, 0)) : undefined, d = [one(base).r, one(line).r].map(size_);
+      if (d.every(n => n > 0) && d[0] !== d[1]) { q.given.push(line); q.system = true; q.setup = true; prev = line; return say({ is: 'start' }); }
+    }
+    if (!wrongAt && one(line) && one(base) && isAnswer(one(line)) && isAnswer(one(base)) && one(line).l[1] === 'm' && one(base).l[1] === 'm' && near(value(one(line).r, {}) * value(one(base).r, {}), -1)) { again(); return say({ is: 'start' }); } // the gradient at right angles
     if (!wrongAt) { // the answers so far, put back in
       const L = one(line), known = Object.entries(q.known);
       let clash = null;
@@ -1231,6 +1341,10 @@ function markAll(lines) {
         const f = briefly(`${clash.text}|${line.text}|${text}|${JSON.stringify(clash.alts)}`, () => findFix(clash, line, text)), m = named({ ...clash, text: `${clash.text}|${JSON.stringify(q.known)}` }, line, text);
         return wrong(m?.kind ?? kindOf(clash, f, line), f?.text, { known: m?.why }, f);
       }
+    }
+    if (!wrongAt && base.expr && line.expr && base.vars.size === 1 && line.vars.size === 1) { // (1 + 2x)⁶, then only its first three terms
+      const v = [...base.vars][0], all = line.vars.has(v) && poly(base.expr, v), some = all && poly(line.expr, v)?.slice(0, 1 + poly(line.expr, v).findLastIndex(c => !near(c, 0)));
+      if (some && all.length > 3 && some.length > 2 && some.length < all.length && some.every((c, n) => near(c, all[n]))) { again(); return say({ is: 'ok' }); }
     }
     // Numbers put into a formula or an expression. With nothing said about what the letters are, there is no telling
     if (!wrongAt && base.vars.size) {
@@ -1268,7 +1382,7 @@ function markAll(lines) {
       }
       if (roughly(base, line) || (prev !== base && roughly(prev, line))) { again(); return say({ is: 'start' }); }
       // 9/45 × 100, then 20%
-      if (line.expr && /%\s*$/.test(text) && /[×*x]\s*100(?!\d)/.test(prev.said)) { const n = tryParse(text.replace(/%\s*$/, '')); if (n?.expr && (sameExpr(base.expr, n.expr) || roundedFrom(base, n))) { prev = base = n; return say({ is: 'ok' }); } }
+      if (line.expr && /%\s*$/.test(text) && /[×*x]\s*100(?!\d)/.test(prev.said)) { const n = tryParse(text.replace(/%\s*$/, '').replace(/^=/, '')); if (n?.expr && (sameExpr(base.expr, n.expr) || roundedFrom(base, n))) { prev = base = n; return say({ is: 'ok' }); } }
       // 12m² by hand has no gap, but when m is nowhere else it is metres
       const bare_ = text.replace(/(?<=\d)\s*[mgslh](?:\^\(?[23]\)?|[²³])?\s*$/, ''), unit = bare_ !== text && (text.slice(bare_.length).match(/[mgslh]/) || [])[0];
       if (unit && !q.seen.some(p => p.vars.has(unit))) { const n = tryParse(tail ? bare_.slice(1) : bare_); if (n && (compare(base, n).is === 'same' || roundedFrom(base, n, q.lengths))) { prev = n; return say({ is: 'ok' }); } }
@@ -1283,8 +1397,12 @@ function markAll(lines) {
       }
     }
     // x = 0.777, then 9x = 7: the first line was cut short, so there is no telling
-    const cut = one(base), short = cut && isAnswer(cut) && cut.r[2] > 1 && cut.r[0] === 'num' && line.vars.size === 1 && one(line);
-    if (short && switches(short, cut.l[1], {}).some(x => Math.abs(x - cut.r[1]) <= 10 ** -cut.r[2])) { prev = line; return say({ is: 'unsure' }); }
+    const short = line.vars.size === 1 && one(line), v_ = [...line.vars][0], rootOf = e => switches(e, v_, {})[0];
+    if (short && [base, ...q.seen].map(one).some(e => {
+      if (!e || e.op !== '=' || e.r[0] !== 'num' || !(e.r[2] > 1) || varsOf(e.l).size !== 1 || !varsOf(e.l).has(v_)) return false;
+      if (!(e === one(base) && isAnswer(e)) && !/(\d{1,3}?)\1+$/.test(e.r[1].toFixed(e.r[2]).split('.')[1])) return false; // 82.8282 was cut short; 82.25 was not
+      return Math.abs(rootOf(short) - rootOf(e)) <= Math.abs(rootOf({ ...e, r: N(e.r[1] + 10 ** -e.r[2]) }) - rootOf(e)) * 1.001;
+    })) { prev = line; return say({ is: 'unsure' }); }
     const known = fix?.kind === 'flip' || fix?.kind === 'edge' ? null : named(base, line, tail ? text.slice(1) : text);
     // Several letters, not a slip anyone would make, and not one sign away from right: it is another fact, not a wrong step
     const alone_ = one(line), e = one(base), subject = alone_ && e && alone_.l[0] === 'var' && !varsOf(alone_.r).has(alone_.l[1]) && [...line.vars].every(v => base.vars.has(v)) && line.vars.size === base.vars.size;
@@ -1344,4 +1462,4 @@ function isTrue(text) {
   return !!p?.alts && isFact(p) && holds(p, {});
 }
 
-if (typeof module !== 'undefined') module.exports = { mark, review, follows, across, explain, isTrue };
+if (typeof module !== 'undefined') module.exports = { mark, review, follows, across, explain, isTrue, isMaths };
