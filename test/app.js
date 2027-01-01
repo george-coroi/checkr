@@ -124,7 +124,7 @@ let reader = null, jobN = 0;
 const jobs = new Map();
 function worker() {
   if (reader) return reader;
-  reader = new Worker('reader.worker.js?b49677d5');
+  reader = new Worker('reader.worker.js?13bc477a');
   reader.onmessage = ({ data }) => { jobs.get(data.id)?.(data.got); jobs.delete(data.id); };
   reader.onerror = () => { // try afresh next time
     reader.terminate(); reader = null;
@@ -135,7 +135,7 @@ function worker() {
 }
 const ask = line => new Promise(done => { jobs.set(++jobN, done); worker().postMessage({ id: jobN, ...line }); });
 let letters = recall('-letters', 'xy'); // the letters you use; others are taken to be numbers unless it is sure
-const isMaths = s => { try { parse(s); return true; } catch { return false; } };
+const isMaths = s => { try { parse(s.replace(/^\s*=(?=.)/, '')); return true; } catch { return false; } };
 let penUp = -1e9; // when the Pencil last left the page
 let penSeen = recall('-pencil', false), live = null; // live: the stroke or rub-out in progress
 
@@ -170,7 +170,7 @@ function trace(g, s, from = 1) {
 function draw() {
   const r = sheet.getBoundingClientRect();
   if (!r.width) return;
-  const k = Math.min(devicePixelRatio || 1, Math.sqrt(16e6 / (r.width * r.height))); // an iPad canvas can only be so big
+  const k = Math.min((devicePixelRatio || 1) * Math.max(1, window.visualViewport?.scale || 1), Math.sqrt(16e6 / (r.width * r.height))); // sharp when pinched larger, but an iPad canvas can only be so big
   sheet.width = r.width * k; sheet.height = r.height * k;
   const g = context();
   g.scale(k * fit, k * fit);
@@ -718,8 +718,12 @@ $('maker-no').onclick = () => $('maker').close('');
 
 // Keep the tools above the on-screen keyboard
 const view = window.visualViewport;
-const lift = () => document.body.style.setProperty('--kb', `${Math.max(0, innerHeight - view.height - view.offsetTop)}px`);
+const lift = () => document.body.style.setProperty('--kb', `${view.scale > 1.01 ? 0 : Math.max(0, innerHeight - view.height - view.offsetTop)}px`);
 view?.addEventListener('resize', lift); view?.addEventListener('scroll', lift);
+// Two fingers make the page larger. The ink is drawn again at the new size once they stop
+let zoomed = 1, pinched = 0;
+const sharpen = () => { if (live) pinched = setTimeout(sharpen, 300); else if (Math.abs(view.scale - zoomed) > 0.05) { zoomed = view.scale; draw(); } };
+view?.addEventListener('resize', () => { clearTimeout(pinched); pinched = setTimeout(sharpen, 200); });
 
 async function setUp() {
   side(roomy() && recall('-side', true));

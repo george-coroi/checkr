@@ -244,8 +244,27 @@ function isMathsInk(net, y, T) {
   return !!top.ids.length && T / top.ids.length < INKY && !wordy(apart(written_(net, top.ids)).replace(/\b(?:or|and|of)\b/g, ' ')) && top.score / top.ids.length > DOODLE;
 }
 // net: the reader. known: letters used before, like 'xy'. valid(text): is it maths? fits(text): does it follow the line above?
+// In digit heights: a gap this wide before the last thing on a line sets it apart. Brackets make a note plain; a bare −6 could be the end of 3x − 6
+const NOTE_GAP = 1.8, BARE_GAP = 3;
+const NOTE = /^\((?:[-+×÷:]?\d{1,3}|[-+×÷:]\d*[a-z]|[-+]\d*[a-z]\^\(2\)|√)\)$|^[-+×÷:](?:\d{1,3}|\d*[a-z])$/; // (÷2), (1), −6
+// A note at the side is not part of the maths: 2x = 8     (÷2), or a label: 3x + 2y = 16     (1). Returns the line's other strokes and what the note says
+function withoutNote(net, strokes) {
+  const box = strokes.map(spanOf), tall = box.map(([a, b, c, d]) => Math.max(d - b, c - a > 3 * (d - b) ? 0 : (c - a) / 2)).sort((p, q) => p - q), H = tall[Math.floor(tall.length * 0.7)] || 1;
+  const order = strokes.map((_, i) => i).sort((p, q) => box[p][0] - box[q][0]);
+  let right = -Infinity, cut = -1, gap = 0;
+  order.forEach((i, n) => { const g = (box[i][0] - right) / H; if (n && g > NOTE_GAP) { cut = n; gap = g; } right = Math.max(right, box[i][2]); });
+  if (cut < 2 || order.length - cut > 8 || right - box[order[cut]][0] > 6 * H) return;
+  const last = new Set(order.slice(cut)), note = strokes.filter((_, i) => last.has(i)), { out } = pieces(note), y = look(net, out);
+  const said = readings(net, y, out.length, net.allow ??= net.tokens.map(c => !NEVER.test(c)), 8).map(r => written_(net, r.ids));
+  if (said.some(t => NOTE.test(t) && (t[0] === '(' || gap > BARE_GAP))) return [strokes.filter((_, i) => !last.has(i)), said[0]];
+}
 function readLine(net, strokes, known, valid, fits) {
   strokes = strokes.filter(s => s.length);
+  const [rest, note] = strokes.length > 3 && withoutNote(net, strokes) || [];
+  if (rest) { // the line must still be whole without it: x =     b has no note, and neither has x² + y²     = 1
+    const got = readLine(net, rest, known, valid, fits);
+    if (valid(got.text) && !/[-+×÷=<>≤≥]$/.test(got.first) && (!/^[=:]/.test(note) || /[=<>≤≥]/.test(got.text))) return got;
+  }
   // A speck is a slip of the hand or the edge of a palm, not a line of maths
   const [a, b, c, d] = spanOf(strokes.flat());
   if (!strokes.length || Math.max(c - a, d - b) < SPECK) return { text: '', sure: true };
@@ -278,9 +297,10 @@ function choose(net, views, known, valid, fits) {
   // The best few readings and how likely each is (as a log), for page.js to choose between
   const sum = all.reduce((n, [, s]) => n + Math.exp(s - good[0][1]), 0), alts = good.slice(0, 14).map(([t, s]) => [t, s - good[0][1] - Math.log(sum)]).filter(([, p]) => p > -9);
   const top = good[0][1], agree = fits && good.find(([t, s]) => top - s < trust && fits(t));
-  if (agree) return { text: agree[0], sure: true, alts };
+  const first = all[0][0]; // the likeliest reading, proper maths or not
+  if (agree) return { text: agree[0], sure: true, alts, first };
   const clear = net.pic ? 1 / sum > CHANCE : good.length < 2 || top - good[1][1] > SURE;
-  return { text: good[0][0], sure: good[0] === all[0] && clear && !(fits && good.some(([t, s]) => top - s < doubt && fits(t))), alts };
+  return { text: good[0][0], sure: good[0] === all[0] && clear && !(fits && good.some(([t, s]) => top - s < doubt && fits(t))), alts, first };
 }
 
 if (typeof module !== 'undefined') module.exports = { loadReader, pieces, describe, look, readings, written_, readingOrder, readLine, choose, wordy };
