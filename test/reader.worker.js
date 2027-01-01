@@ -1,5 +1,5 @@
 // Reads lines of handwriting beside the page, so the pen never has to wait for it
-importScripts('line.model.js?1569d0c6', 'picture.model.js?c45fec5c', 'line.js?c9d42e84', 'picture.js?61c2ad92', 'engine.js?5c1f5b0c');
+importScripts('line.model.js?ead51ad9', 'picture.model.js?c45fec5c', 'line.js?f391c244', 'picture.js?61c2ad92', 'engine.js?c70dfa3c');
 const net = loadReader(READER);
 net.pic = loadPicture(PICTURE, net.tokens); // the second opinion
 const isMaths = s => { try { parse(s); return true; } catch { return false; } };

@@ -401,6 +401,9 @@ function written(n) {
   if (n[0] === '*' && n[1][0] === 'num' && n[1][1] === -1) { const w = written(n[2]); return w && { v: -w.v, give: w.give }; }
   return n[0] === 'num' ? { v: n[1], give: n[2] ? 0.5000001 * 10 ** -n[2] : 1e-6 * (1 + Math.abs(n[1])) } : null;
 }
+// Is w a fair way to write x? Exactly, to as many decimal places as it has, or rounded to 2 significant figures or more: 311 for 311.018.
+// An answer that comes out short, like 31.25, has no need of rounding to a whole number, so 31 is still a slip
+const fair = (x, w) => Math.abs(x - w.v) <= w.give || (Number.isInteger(w.v) && Math.abs(w.v) >= 10 && Math.abs(x * 1000 - Math.round(x * 1000)) > 1e-4 && [2, 3, 4, 5, 6].some(k => near(w.v, +x.toPrecision(k))));
 const isAnswer = r => r.op === '=' && r.l[0] === 'var' && !varsOf(r.r).size;
 // A formula with an angle in it: false when it is only about one letter, or true when neither side can be sampled
 function turning(a, b) {
@@ -502,9 +505,9 @@ function compare(a, b) {
 // x = 3.33 after 3x = 10: right, just rounded
 function roundedFrom(a, b, lengths) {
   if (a.expr && b.expr) { const w = !a.vars.size && b.expr[2] && written(b.expr) || (!a.vars.size && b.expr[0] === '*' && written(b.expr)); const x = value(a.expr, {}), short = a.expr[0] !== 'num' && near(x * 100, Math.round(x * 100)) && /^-?0*\.?0*[1-9]0*$/.test(b.text.replace(/\s/g, ''));
-    return !!w && !(short && !near(x, w.v)) && Math.abs(x - w.v) <= w.give; }
+    return !!w && !(short && !near(x, w.v)) && fair(x, w); }
   const p = one(a), n = one(b), w = n && written(n.r); // sin(x) = 8sin(75)/12, then sin(x) = 0.644
-  if (p && w && !varsOf(p.r).size && varsOf(n.l).size && sameExpr(p.l, n.l)) return Math.abs(value(p.r, {}) - w.v) <= w.give;
+  if (p && w && !varsOf(p.r).size && varsOf(n.l).size && sameExpr(p.l, n.l)) return fair(value(p.r, {}), w);
   if (!b.alts || !a.alts || a.vars.size !== 1 || !isEq(a) || !isEq(b)) return false;
   const v = [...a.vars][0];
   const roots = uniq(a.alts.flat().flatMap(r => switches(r, v, {}))).filter(x => holds(a, { [v]: x }) && (!lengths || x > 0));
@@ -751,7 +754,7 @@ function solveAll(lines) {
 }
 // Does a line agree with the answers to the whole set?
 function agrees(line, sols) {
-  const fits = (r, env) => { const w = isAnswer(r) && written(r.r); return w ? Math.abs(env[r.l[1]] - w.v) <= w.give + 1e-6 : relTrue(r, env) || Math.abs(value(r.l, env) - value(r.r, env)) < 1e-6; };
+  const fits = (r, env) => { const w = isAnswer(r) && written(r.r); return w ? fair(env[r.l[1]], { v: w.v, give: w.give + 1e-6 }) : relTrue(r, env) || Math.abs(value(r.l, env) - value(r.r, env)) < 1e-6; };
   if ([...line.vars].some(v => !(v in sols[0]))) return null;
   // x = 1 or x = -2 lists answers, so each has to be one; anything else has to be true of them all
   if (line.alts.every(alt => alt.every(isAnswer))) return line.alts.every(alt => sols.some(env => alt.every(r => fits(r, env))));
@@ -923,7 +926,55 @@ function explain(lines, i) {
 // Returns one mark per line: {is: blank|start|ok|note|wrong|carried|unsure|unread, kind, fix}
 function mark(lines) {
   const was = about;
-  try { return markAll(lines); } finally { about = was; }
+  try { return plugIn(lines, markAll(lines)); } finally { about = was; }
+}
+// u = 5, a = 3, t = 4, then v = u + at, then v = 5 + 3 × 4: known numbers put into a formula that comes after them.
+// It only speaks about lines the rest of the engine has nothing to say about
+function plugIn(lines, out) {
+  let known = {}, rules = [];
+  lines.forEach((text, i) => {
+    if (!text.trim()) { known = {}; rules = []; return; }
+    const line = tryParse(text), quiet = out[i].is === 'start' || out[i].is === 'unsure';
+    if (!line?.alts || out[i].is === 'wrong') return;
+    if (line.alts.length > 1) { for (const v of line.vars) delete known[v]; return; } // x = 2 or x = 3: no longer one number
+    for (const { l, op, r } of line.alts[0]) {
+      if (op !== '=') continue;
+      const [lead, tree] = l[0] !== 'var' && r[0] === 'var' ? [r, l] : [l, r], on = [...varsOf(lead)], bareLetter = lead[0] === 'var', name = bareLetter ? lead[1] : JSON.stringify(lead);
+      if (on.length !== 1) continue;
+      const inside = varsOf(tree);
+      if (inside.size) { // a formula
+        if (inside.has(on[0])) continue;
+        if (out[i].is === 'unsure' && [...inside].some(v => v in known)) out[i] = { is: 'start' };
+        if (Object.keys(known).length || rules.length) rules.push({ name, tree, inside, text });
+        continue;
+      }
+      const x = value(tree, {}), rule = quiet && line.alts[0].length === 1 && rules.findLast(q => q.name === name && [...q.inside].every(v => v in known && v !== on[0]));
+      if (!isFinite(x)) continue;
+      if (rule) {
+        const want = value(rule.tree, known), w = written(tree) || { v: x, give: 1e-6 * (1 + Math.abs(x)) };
+        if (isFinite(want)) {
+          const same = fair(want, w), put = [...rule.inside].filter(v => v in known).map(v => `${pretty_(v)} = ${say_(known[v])}`).join(' and ');
+          out[i] = same ? { is: 'ok' } : { is: 'wrong', kind: 'sum', why: `Put ${put} into ${pretty_(rule.text)}. This line comes to ${say_(x)}, which is too ${x > want ? 'big' : 'small'}.` };
+          if (!same) continue;
+        }
+      }
+      if (bareLetter) known = { ...known, [name]: x };
+    }
+  });
+  // Too many letters to follow, until the numbers go in. From that line on there is one letter, so the rest can be checked after all
+  for (let i = 1; i < lines.length; i++) {
+    const line = out[i].is === 'unsure' || (out[i].is === 'ok' && out[i + 1]?.is === 'unsure') ? tryParse(lines[i]) : null;
+    if (!line?.alts || line.vars.size !== 1) continue;
+    let z = i;
+    while (z < lines.length && lines[z].trim()) z++;
+    const ask = asking;
+    asking = ask >= i ? ask - i : -1;
+    const rest = markAll(lines.slice(i, z));
+    asking = ask;
+    if (out[i].is === 'unsure') out[i] = { is: 'start' };
+    for (let k = i + 1; k < z; k++) if (out[k].is === 'unsure') out[k] = rest[k - i];
+  }
+  return out;
 }
 // A tick has to be earned: by a step that changes something, not by a stray mark, a copied line or 3 = 3
 const bare = l => l.text.replace(/\s/g, '');
@@ -1012,11 +1063,14 @@ function markAll(lines) {
       define();
     };
     const say = m => { out.push(m); if (['ok', 'start', 'note', 'unsure'].includes(m.is)) { wrongAt = 0; q.seen.push(line); const a = one(line); if (a && isAnswer(a) && m.is !== 'unsure') q.known[a.l[1]] = a.r; } };
-    const wrong = (kind, fix, more, found) => { out.push({ is: 'wrong', kind, fix, ...(asking === i && { why: more?.known || because(kind, base, line, found, more) }) }); prev = line; wrongAt = i + 1; };
+    const wrong = (kind, fix, more, found) => {
+      // It may follow from a line further up: x² + 5x + 6 = 0, then the formula, then straight to the answers
+      if (line.alts && line.vars.size && q.seen.some(p => p !== base && p.alts && earned(p, line) && compare(p, line).is === 'same')) { prev = base = line; return say({ is: 'ok' }); }
+      out.push({ is: 'wrong', kind, fix, ...(asking === i && { why: more?.known || because(kind, base, line, found, more) }) }); prev = line; wrongAt = i + 1; };
 
     // Something like 3/4 + 1/6 = 11/12 is right or wrong by itself
     if (line.alts && !line.vars.size) {
-      const rounded = line.alts.every(alt => alt.every(r => { const w = written(r.r); return relTrue(r, {}) || (w && r.op === '=' && Math.abs(value(r.l, {}) - w.v) <= w.give); }));
+      const rounded = line.alts.every(alt => alt.every(r => { const w = written(r.r); return relTrue(r, {}) || (w && r.op === '=' && fair(value(r.l, {}), w)); }));
       // 10% = 8: a tenth of the amount is 8. Lines like this only have to agree with each other
       const part = text.match(/^(\d+\.?\d*)\s*%\s*=\s*£?\s*(\d+\.?\d*)\s*[a-z]*$/);
       if (!holds(line, {}) && part && !(+part[2] < 1 && Number.isInteger(+(Math.log10(part[1] / 100 / part[2])).toFixed(6)))) {
@@ -1074,7 +1128,7 @@ function markAll(lines) {
     }
     if (!q.system && q.def && q.xs.length && line.alts?.every(([x]) => isAnswer(x) && x.l[1] === q.def.name)) { // so y = ...
       if (!line.alts.every(alt => alt.slice(1).every(x => relTrue(x, {})))) return wrong('sum');
-      const fits = line.alts.every(([x]) => { const n = value(x.r, {}), w = written(x.r) || { v: n, give: 1e-6 * (1 + Math.abs(n)) }; return q.xs.some(at => Math.abs(value(q.def.tree, { [q.def.v]: at }) - w.v) <= w.give); });
+      const fits = line.alts.every(([x]) => { const n = value(x.r, {}), w = written(x.r) || { v: n, give: 1e-6 * (1 + Math.abs(n)) }; return q.xs.some(at => fair(value(q.def.tree, { [q.def.v]: at }), w)); });
       prev = line;
       return fits ? say({ is: 'ok' }) : wrong('sum');
     }
@@ -1089,7 +1143,7 @@ function markAll(lines) {
     if (set) { // v = 5 + 2 × 3, then v = 11
       const w = written(r.r) || { v: value(r.r, {}), give: 1e-6 };
       prev = line;
-      return Math.abs(value(set.r, {}) - w.v) <= w.give && rest.every(x => relTrue(x, {})) ? say({ is: 'ok' }) : wrong('sum', undefined, { set: q.given.find(g => one(g) === set)?.text.split('=').at(-1) });
+      return fair(value(set.r, {}), w) && rest.every(x => relTrue(x, {})) ? say({ is: 'ok' }) : wrong('sum', undefined, { set: q.given.find(g => one(g) === set)?.text.split('=').at(-1) });
     }
     if (q.system && line.alts) {
       const sols = solveAll(q.given);
@@ -1209,9 +1263,9 @@ function markAll(lines) {
       // One right answer out of two, rounded: x = 4.56
       if (line.alts?.every(alt => alt.length === 1 && isAnswer(alt[0]) && written(alt[0].r)) && base.alts && base.vars.size === 1 && isEq(base)) {
         const v = [...base.vars][0], roots = uniq(base.alts.flat().flatMap(e => switches(e, v, {}))).filter(x => holds(base, { [v]: x })), got = line.alts.map(([e]) => written(e.r));
-        if (line.alts.every(([e]) => e.l[1] === v) && got.every(w => roots.some(x => Math.abs(x - w.v) <= w.give))) {
+        if (line.alts.every(([e]) => e.l[1] === v) && got.every(w => roots.some(x => fair(x, w)))) {
           prev = line;
-          const e = one(base), lost = roots.filter(x => !got.some(w => Math.abs(x - w.v) <= w.give));
+          const e = one(base), lost = roots.filter(x => !got.some(w => fair(x, w)));
           return say(e && e.l[0] === 'var' && varsOf(e.r).has(v) ? { is: 'ok' } : { is: 'note', kind: 'lost', v, lost }); // x = √(5x − 2) is solved by going round and round to one answer
         }
       }

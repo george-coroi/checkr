@@ -271,10 +271,12 @@ function choose(net, views, known, valid, fits) {
     all.sort((a, b) => b[1] - a[1]); good = all.filter(([t]) => valid(t));
   }
   if (!good.length) return { text: all[0]?.[0] ?? '', sure: undefined };
+  // The best few readings and how likely each is (as a log), for page.js to choose between
+  const sum = all.reduce((n, [, s]) => n + Math.exp(s - good[0][1]), 0), alts = good.slice(0, 14).map(([t, s]) => [t, s - good[0][1] - Math.log(sum)]).filter(([, p]) => p > -9);
   const top = good[0][1], agree = fits && good.find(([t, s]) => top - s < trust && fits(t));
-  if (agree) return { text: agree[0], sure: true };
-  const clear = net.pic ? 1 / all.reduce((sum, [, s]) => sum + Math.exp(s - top), 0) > CHANCE : good.length < 2 || top - good[1][1] > SURE;
-  return { text: good[0][0], sure: good[0] === all[0] && clear && !(fits && good.some(([t, s]) => top - s < doubt && fits(t))) };
+  if (agree) return { text: agree[0], sure: true, alts };
+  const clear = net.pic ? 1 / sum > CHANCE : good.length < 2 || top - good[1][1] > SURE;
+  return { text: good[0][0], sure: good[0] === all[0] && clear && !(fits && good.some(([t, s]) => top - s < doubt && fits(t))), alts };
 }
 
 if (typeof module !== 'undefined') module.exports = { loadReader, pieces, describe, look, readings, written_, readingOrder, readLine, choose, wordy };

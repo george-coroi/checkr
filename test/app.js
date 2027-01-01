@@ -58,7 +58,7 @@ function fill() {
 
 // Each step is the whole page. Strokes are never changed once drawn, so steps share them and cost little.
 let now = [], past = [], future = [], typed = false;
-const snap = () => rows().map(li => ({ y: li.y, text: li.querySelector('input').value, strokes: li.strokes, was: li.was, sure: li.sure, aside: li.aside, pending: li.pending }));
+const snap = () => rows().map(li => ({ y: li.y, text: li.querySelector('input').value, strokes: li.strokes, was: li.was, sure: li.sure, aside: li.aside, pending: li.pending, alts: li.alts }));
 function commit() {
   past = [...past, now].slice(-200); future = []; now = snap(); typed = false;
   buttons();
@@ -124,7 +124,7 @@ let reader = null, jobN = 0;
 const jobs = new Map();
 function worker() {
   if (reader) return reader;
-  reader = new Worker('reader.worker.js?a9679b5d');
+  reader = new Worker('reader.worker.js?544e0f3d');
   reader.onmessage = ({ data }) => { jobs.get(data.id)?.(data.got); jobs.delete(data.id); };
   reader.onerror = () => { // try afresh next time
     reader.terminate(); reader = null;
@@ -245,11 +245,13 @@ async function reading(li) {
   for (let up = li.previousElementSibling, gap = 0; up && gap < 2; up = up.previousElementSibling) { const t = up.querySelector('input').value; if (t) { before.push(t); gap = 0; } else gap++; }
   const above = before[0], used = before.flatMap(t => [...lettersIn(t), ...(t.includes('∫') ? 'c' : '')]).join('');
   const got = await ask({ strokes: atHome(li.strokes), known: letters + used, above });
-  return got && { ...got, text: finish(under(got.text)
+  return got && { ...got, text: asShown(got.text), alts: (got.alts || []).map(([t, p]) => [asShown(t), p]).filter(([t], i, all) => all.findIndex(a => a[0] === t) === i) };
+}
+// What the reader says, set out the way people write it
+const asShown = s => finish(under(s)
     .replace(/\(\((\d+|[a-z])\)\//g, '($1/').replace(/\/\((\d+|[a-z])\)\)/g, '/$1)') // ((3)/(7)) reads better as 3/7
     .replace(/(^|=)\(([\da-z]+\/[\da-z]+)\)(?=$|=)/g, '$1$2')
-    .replace(/\^\((\d+)\)/g, (_, d) => [...d].map(c => '⁰¹²³⁴⁵⁶⁷⁸⁹'[c]).join(''))) };
-}
+    .replace(/\^\((\d+)\)/g, (_, d) => [...d].map(c => '⁰¹²³⁴⁵⁶⁷⁸⁹'[c]).join('')));
 // Nothing on the page may move or change while the Pencil is writing, so results wait for a pause
 const HOLD = 250;
 const atRest = () => new Promise(done => (function look() { live || performance.now() - penUp < HOLD ? setTimeout(look, HOLD) : done(); })());
@@ -263,9 +265,10 @@ function readInk(li) {
     if (!got || li.strokes !== sent || !li.isConnected) return; // written on, rubbed out or gone since
     li.pending = false;
     if (box.value !== was) return; // corrected by hand in the meantime
-    li.sure = got.sure; li.aside = !!got.aside;
+    li.aside = !!got.aside; li.alts = got.alts.length ? got.alts : [[got.text, 0]];
+    li.sure = !!got.alts.length || !got.text; // no reading of it is maths: too hard to read
     box.value = li.was = got.text;
-    fill();
+    together(); fill();
     now = snap(); // reading belongs to the stroke, so it is not a step of its own
     edited(li);
   });
@@ -490,27 +493,50 @@ function edited(li = null) {
   if (li) settle = setTimeout(rest, PAUSE);
   refresh();
 }
-function clear(li) {
-  if (!li.strokes.length) return true;
-  if (li.sure === undefined && !li.checking) { // saved earlier, or corrected by hand: read it again to see
-    const box = li.querySelector('input'), was = box.value;
-    li.checking = true;
-    reading(li).then(async got => {
-      await atRest();
-      li.checking = false;
-      if (got && li.isConnected) { li.sure = got.sure || got.text !== was; refresh(); }
-    });
-  }
-  return !!li.sure;
+// The whole question is read together, because the maths helps to choose between the likely readings of a line (page.js).
+// Each line then knows the chance that it is a slip, and the chance that it follows, whichever way the page is read
+const ASK = 0.7;      // the chance of a slip before a "?" is shown
+const TICK = 0.8;     // the chance that a line follows before it gets a tick
+const INK = 0.2;      // and the chance of that reading going by the ink alone: the maths may never earn a tick by itself
+const MAYBE = 0.15;   // between this and ASK, a slip is suspected but not sure enough to ask about. It gets a quiet …
+const LEGIBLE = 0.6;  // below this chance of having read a line right, it is called too messy
+const judgePage = texts => { const a = across(mark, texts), b = across(review, texts); return a.map((m, i) => (b[i].is === 'wrong' || b[i].is === 'note') && !b[i].maybe ? 'wrong' : m.is === 'ok' || m.fact || m.is === 'carried' ? 'ok' : m.is); };
+let readAs = '';
+function together() {
+  const all = rows(), said = li => li.querySelector('input').value;
+  // Open to question: lines that have been read, and not corrected by hand since
+  const open = li => li.strokes.length && !li.pending && li.alts && li.was === said(li), ways = all.map(li => open(li) ? li.alts : [[said(li), 0]]), key = JSON.stringify(ways);
+  if (key === readAs && all.every(li => li.slip !== undefined)) return;
+  const got = readPage(ways.map(alts => ({ alts })), judgePage);
+  all.forEach((li, i) => {
+    li.slip = got[i].slip; li.fine = got[i].ink >= INK ? got[i].ok : 0;
+    if (!open(li)) return;
+    if (li.alts.length > 1 || li.alts[0][1] < 0) li.sure = got[i].right >= LEGIBLE;
+    if (got[i].text !== said(li)) li.querySelector('input').value = li.was = got[i].text;
+  });
+  readAs = JSON.stringify(all.map(li => open(li) ? li.alts : [[said(li), 0]]));
 }
-// Has it been read for certain, along with the line it follows, and are both finished?
+// A line saved earlier is read again, to know how sure the reading is. What was corrected by hand stays as it is
+function again(li) {
+  if (li.alts || li.checking || li.pending || !li.strokes.length) return;
+  li.checking = true;
+  reading(li).then(async got => {
+    await atRest();
+    li.checking = false;
+    if (!got || !li.isConnected || li.pending || li.alts) return;
+    const text = li.querySelector('input').value;
+    li.was = text; li.alts = got.alts.some(([t]) => t === text) ? got.alts : [[text, 0]];
+    refresh();
+  });
+}
+// Have this line and the one it follows both been finished and read?
 function settled(li) {
   let above = li.previousElementSibling;
   while (above && !above.querySelector('input').value) above = above.previousElementSibling;
-  return [li, above].every(r => !r || (r !== busy && !r.pending && clear(r)));
+  return [li, above].every(r => { if (r) again(r); return !r || (r !== busy && !r.pending && (r.alts || !r.strokes.length)); });
 }
 // Finished, but too hard to read to say anything about
-const hazy = li => li !== busy && !li.pending && !!li.strokes.length && li.sure === false;
+const hazy = li => li !== busy && !li.pending && !!li.strokes.length && (li.sure === false || (li.slip >= MAYBE && li.slip < ASK && settled(li)));
 // Where the writing on a line stops, so the "?" can sit just after it
 const ruler = document.createElement('canvas').getContext('2d');
 function endOf(li, box) {
@@ -520,13 +546,14 @@ function endOf(li, box) {
 }
 
 function refresh() {
+  together();
   const boxes = inputs(), lines = boxes.map(b => b.value), marks = across(review, lines), steps = across(mark, lines), byPen = tool !== 'keyboard';
   keep(lines, rows().map(li => li.strokes));
   page.classList.toggle('empty', rows().every(blank));
   boxes.forEach((box, i) => {
     let m = marks[i];
-    const li = box.parentElement, slip = (m.is === 'wrong' || m.is === 'note') && (checked || !m.maybe), good = !slip && (steps[i].is === 'ok' || steps[i].fact) && (checked || settled(li));
-    const ask = !checked && slip && settled(li), open = ask && li.asked === lines[i];
+    const li = box.parentElement, slip = (m.is === 'wrong' || m.is === 'note') && (checked || !m.maybe), good = !slip && (steps[i].is === 'ok' || steps[i].fact) && (checked || (settled(li) && li.fine >= TICK));
+    const ask = !checked && slip && settled(li) && li.slip >= ASK, open = ask && li.asked === lines[i];
     if (!checked && !open && (byPen || m.is !== 'unread' || m.maybe || box === document.activeElement)) m = { is: ask ? 'query' : good ? 'good' : m.is === 'blank' ? 'blank' : hazy(li) ? 'hazy' : 'start' };
     else if (checked && good && m.is === 'start') m = { is: 'good' };
     if (li.aside && li.strokes.length && !lines[i]) m = { is: checked ? 'aside' : 'blank' };
@@ -592,7 +619,7 @@ page.addEventListener('input', e => {
   const box = e.target, at = box.selectionStart;
   const left = neat(box.value.slice(0, at)), all = left + neat(box.value.slice(at));
   if (all !== box.value) { box.value = all; box.setSelectionRange(left.length, left.length); }
-  typed = true; box.parentElement.sure = true; buttons();
+  typed = true; box.parentElement.sure = true; box.parentElement.alts = undefined; buttons();
   edited(box.parentElement);
 });
 page.addEventListener('click', e => { if (e.target.closest('.pen')) page.classList.remove('hush'); });
@@ -602,6 +629,7 @@ page.addEventListener('focusout', e => {
   const done = finish(e.target.value);
   if (done !== e.target.value) e.target.value = done;
   teach(e.target.parentElement);
+  if (!e.target.parentElement.alts) e.target.parentElement.alts = [[e.target.value, 0]]; // put right by hand: no longer open to question
   if (typed) commit();
   if (busy === e.target.parentElement) busy = null;
   setTimeout(refresh);
