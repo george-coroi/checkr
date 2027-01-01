@@ -510,9 +510,10 @@ const mistake = (() => {
     if (![l, r, L, R].every(t => t && t.length < 3) || L.length !== 2 || !near(L[0], 0) || R.length !== 1) return null;
     for (const [x, y] of [[l, r], [r, l]]) {
       const [A, B, C, D] = [at(x, 1), at(x, 0), at(y, 1), at(y, 0)], [m, n] = [L[1], R[0]], T = z => say_(Math.abs(z));
+      if (near(A, 0)) continue;
       if (near(m, A - C) && near(n, D - B)) return null;
       const move = B > 0 ? `To undo + ${T(B)}, take ${T(B)} off both sides. You added it to the other side.` : `To undo − ${T(B)}, add ${T(B)} to both sides. You took it off the other side.`, moveX = `The ${termOf(Math.abs(C), 1, v)} has to come off the other side, so ${C > 0 ? 'take it off' : 'add it to'} this side too. You did the opposite.`;
-      if (!near(B, 0) && !near(C, 0) && near(m, A - C) && near(n, D + B)) return ['undo', `The ${v} terms are right. ${move}`];
+      if (!near(B, 0) && near(m, A - C) && near(n, D + B)) return ['undo', `The ${v} terms are right. ${move}`];
       if (!near(C, 0) && near(m, A + C) && near(n, D - B)) return ['undo', `The numbers are right. ${moveX}`];
       if (!near(C, 0) && !near(B, 0) && near(m, A + C) && near(n, D + B)) return ['undo', `${move} The same goes for the ${termOf(Math.abs(C), 1, v)}.`];
       if (near(m, A - C) && near(n, B - D) && !near(B, 0)) return ['negative', `The ${v} terms are right, but you took the numbers away the wrong way round.`];

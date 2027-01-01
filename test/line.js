@@ -5,7 +5,7 @@
 const CORE = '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';
 const byteArray = b64 => Uint8Array.from(atob(b64), c => c.charCodeAt(0));
 function loadReader(m) {
-  const bytes = byteArray(m.data), at = {}, SPARE = 24e6; // room to work in, for the longest line
+  const bytes = byteArray(m.data), at = {}, SPARE = m.spare || 24e6; // room to work in, for the longest line
   let size = 16;
   // Weights are one byte each, times a scale for each row; rows are padded to a multiple of 4
   for (const [name, n, scale] of m.parts) { const row = n / scale.length; at[name] = size; size += scale.length * Math.ceil(row / 4) * 16; }
@@ -253,6 +253,7 @@ const signKind = c => c === '_' ? 'small' : c > 'z' ? 'greek' : c === 'k' ? 'k' 
 // doubt: if a reading this close behind would follow from the line above, blame the reading, not the maths
 const CLOSE = { pen: { trust: 2.5, doubt: 8 }, both: { trust: 1.3, doubt: 4 } };
 const SURE = 2.2;     // pen reader alone: the lead a reading needs before the live check speaks up about it
+const CLEAR = 3;      // both readers: with a lead like this (as a log) the picture reader never changed the choice
 const CHANCE = 0.8;   // both readers: the chance a reading needs of being right
 const UNITS_ = /(?<=\d)(?:[mck]m|kg|m[lp]h?)(?=$|[\^/])|(?<=\d%)of(?=\d)/g; // 12cm² and 20%of60 are not algebra
 const lettersIn = s => new Set(s.replace(/\b(?:or|and|of)\b/g, ' ').replace(/_\([^()]*\)|_\w|[₀-₉₊₋ₐ-ₜᵢ-ᵥⱼ]+/g, '_').replace(/sin|cos|tan|log|ln|d[xy]\)?\/\(?dx|∫|dx/g, '').replace(/^\(?(?:[a-h]|i{1,3})\)|^Q(?=\d)/, '').replace(UNITS_, '').match(/[a-zαβλμ_]/gi) || []);
@@ -312,7 +313,9 @@ function choose(net, views, known, valid, fits) {
     if (s > (seen.get(text)?.[0] ?? -Infinity)) seen.set(text, [s, ids]);
   }
   let all = [...seen].map(([t, [s, ids]]) => [t, s, ids]).sort((a, b) => b[1] - a[1]), good = all.filter(([t]) => valid(t));
-  if (net.pic && all.length) { // let the picture reader judge the best guesses
+  // A clear line that follows from the one above needs no second opinion. One that does not might be accused, so it always gets one
+  const settled = good.length && good[0] === all[0] && (all.length < 2 || all[0][1] - all[1][1] > CLEAR) && !!fits?.(good[0][0]);
+  if (net.pic && all.length && !settled) { // let the picture reader judge the best guesses
     all = [...new Set([...all.slice(0, 14), ...good.slice(0, 8)])];
     const like = matchPicture(net.pic, seePicture(net.pic, views[0].out), all.map(g => g[2]));
     all.forEach((g, i) => { g[1] += w.picture * like[i]; });

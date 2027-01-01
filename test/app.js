@@ -58,7 +58,7 @@ function fill() {
 
 // Each step is the whole page. Strokes are never changed once drawn, so steps share them and cost little.
 let now = [], past = [], future = [], typed = false;
-const snap = () => rows().map(li => ({ y: li.y, text: li.querySelector('input').value, strokes: li.strokes, was: li.was, sure: li.sure, aside: li.aside, pending: li.pending, alts: li.alts }));
+const snap = () => rows().map(li => ({ y: li.y, text: li.querySelector('input').value, strokes: li.strokes, was: li.was, sure: li.sure, aside: li.aside, pending: li.pending, alts: li.alts, byHand: li.byHand }));
 function commit() {
   past = [...past, now].slice(-200); future = []; now = snap(); typed = false;
   buttons();
@@ -124,7 +124,7 @@ let reader = null, jobN = 0;
 const jobs = new Map();
 function worker() {
   if (reader) return reader;
-  reader = new Worker('reader.worker.js?60f418d2');
+  reader = new Worker('reader.worker.js?aaaff87c');
   reader.onmessage = ({ data }) => { jobs.get(data.id)?.(data.got); jobs.delete(data.id); };
   reader.onerror = () => { // try afresh next time
     reader.terminate(); reader = null;
@@ -267,7 +267,7 @@ function readInk(li) {
     if (!got || li.strokes !== sent || !li.isConnected) return; // written on, rubbed out or gone since
     li.pending = false;
     if (box.value !== was) return; // corrected by hand in the meantime
-    li.aside = !!got.aside; li.alts = got.alts.length ? got.alts : [[got.text, 0]];
+    li.aside = !!got.aside; li.byHand = false; li.alts = got.alts.length ? got.alts : [[got.text, 0]];
     li.sure = !!got.alts.length || !got.text; // no reading of it is maths: too hard to read
     box.value = li.was = got.text;
     together(); fill();
@@ -491,6 +491,7 @@ const PAUSE = 1400;
 let busy = null, settle;
 function edited(li = null) {
   checked = false; busy = li; clearTimeout(settle);
+  if (li) li.slip = undefined; // nothing is known about what it says now
   const rest = () => { if (live) settle = setTimeout(rest, PAUSE); else { busy = null; refresh(); } };
   if (li) settle = setTimeout(rest, PAUSE);
   refresh();
@@ -504,22 +505,25 @@ const MAYBE = 0.15;   // between this and ASK, a slip is suspected but not sure 
 const LEGIBLE = 0.6;  // below this chance of having read a line right, it is called too messy
 let readAs = '', thinking = null; // thinking: a promise, while the worker is still choosing between the ways to read the page
 const chosen = new Map(); // what it chose for each page, or the promise of it
-function choice(key, page) {
+function choice(key, page) { // null while it is being worked out
   if (page.every(l => l.alts.length < 2)) return readPage(page, judgePage); // nothing to choose
-  if (!chosen.has(key)) {
+  if (chosen.has(key)) return chosen.get(key);
+  // One page at a time. Once the answer is in, refresh() comes back here with the page as it is by then
+  thinking ??= ask({ page }).then(async got => {
+    await atRest();
     if (chosen.size > 100) chosen.clear();
-    chosen.set(key, ask({ page }).then(async got => { await atRest(); chosen.set(key, got || readPage(page.map(l => ({ alts: l.alts.slice(0, 1) })), judgePage)); refresh(); }));
-  }
-  return chosen.get(key);
+    chosen.set(key, got || readPage(page.map(l => ({ alts: l.alts.slice(0, 1) })), judgePage));
+    thinking = null; refresh();
+  });
+  return null;
 }
 function together() {
   const all = rows(), typedIn = li => li.querySelector('input').value;
   // Open to question: lines that have been read, and not corrected by hand since
   const open = li => li.strokes.length && !li.pending && li.alts && li.was === typedIn(li), ways = all.map(li => open(li) ? li.alts : [[typedIn(li), 0]]), key = JSON.stringify(ways);
-  if (key === readAs && all.every(li => li.slip !== undefined)) return;
+  if ((key === readAs && all.every(li => li.slip !== undefined)) || all.some(li => li.pending && li.job)) return; // a line still being read would only change it again
   const got = choice(key, ways.map(alts => ({ alts })));
-  thinking = Array.isArray(got) ? null : got;
-  if (thinking) return;
+  if (!got) return;
   all.forEach((li, i) => {
     li.slip = got[i].slip; li.fine = got[i].ink >= INK ? got[i].ok : 0;
     if (!open(li)) return;
@@ -531,13 +535,14 @@ function together() {
 // A line saved earlier is read again, to know how sure the reading is. What was corrected by hand stays as it is
 function again(li) {
   if (li.alts || li.checking || li.pending || !li.strokes.length) return;
+  if (li.byHand) { li.alts = [[li.querySelector('input').value, 0]]; return; } // typed over the ink just now: it stays as typed
   li.checking = true;
   reading(li).then(async got => {
     await atRest();
     li.checking = false;
     if (!got || !li.isConnected || li.pending || li.alts) return;
     const text = li.querySelector('input').value;
-    li.was = text; li.alts = got.alts.some(([t]) => t === text) ? got.alts : [[text, 0]];
+    li.was = text; li.alts = got.alts[0]?.[0] === text ? got.alts : [[text, 0]]; // anything but the likeliest reading was chosen for a reason, by hand or by the maths
     refresh();
   });
 }
@@ -545,7 +550,7 @@ function again(li) {
 function settled(li) {
   let above = li.previousElementSibling;
   while (above && !above.querySelector('input').value) above = above.previousElementSibling;
-  return !thinking && [li, above].every(r => { if (r) again(r); return !r || (r !== busy && !r.pending && (r.alts || !r.strokes.length)); });
+  return [li, above].every(r => { if (r) again(r); return !r || (r !== busy && !r.pending && r.slip !== undefined && (r.alts || !r.strokes.length)); });
 }
 // Finished, but too hard to read to say anything about
 const hazy = li => li !== busy && !li.pending && !!li.strokes.length && (li.sure === false || (li.slip >= MAYBE && li.slip < ASK && settled(li)));
@@ -614,10 +619,12 @@ function refresh() {
 }
 $('check').onclick = async () => {
   document.activeElement.blur();
-  const unread = rows().filter(li => li.pending);
+  const here = rows()[0], unread = rows().filter(li => li.pending);
   if (unread.length) toast('Reading…');
   await Promise.all(unread.map(li => { clearTimeout(li.wait); return readInk(li); }));
-  together(); await thinking;
+  together();
+  while (thinking) await thinking;
+  if (rows()[0] !== here) return; // another question was opened in the meantime
   document.body.classList.add('reading'); page.classList.remove('hush');
   checked = true; refresh();
   const first = page.querySelector('.wrong, .note');
@@ -632,7 +639,7 @@ page.addEventListener('input', e => {
   const box = e.target, at = box.selectionStart;
   const left = neat(box.value.slice(0, at)), all = left + neat(box.value.slice(at));
   if (all !== box.value) { box.value = all; box.setSelectionRange(left.length, left.length); }
-  typed = true; box.parentElement.sure = true; box.parentElement.alts = undefined; buttons();
+  typed = true; box.parentElement.sure = box.parentElement.byHand = true; box.parentElement.alts = undefined; buttons();
   edited(box.parentElement);
 });
 page.addEventListener('click', e => { if (e.target.closest('.pen')) page.classList.remove('hush'); });
@@ -642,7 +649,7 @@ page.addEventListener('focusout', e => {
   const done = finish(e.target.value);
   if (done !== e.target.value) e.target.value = done;
   teach(e.target.parentElement);
-  if (!e.target.parentElement.alts) e.target.parentElement.alts = [[e.target.value, 0]]; // put right by hand: no longer open to question
+  if (!e.target.parentElement.alts || e.target.parentElement.byHand) e.target.parentElement.alts = [[e.target.value, 0]]; // put right by hand: no longer open to question
   if (typed) commit();
   if (busy === e.target.parentElement) busy = null;
   setTimeout(refresh);

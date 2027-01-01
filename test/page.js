@@ -7,7 +7,7 @@ const OPINION = 0.3;   // how much the small model's opinion counts (sense.js), 
 const FOLLOWS_TOO = 4; // what following is worth when it has given one. People slip on numbers, hardly ever on letters, so
 const NUMBERS_TOO = 2; // it is worth less when the line would need other numbers or signs than the ink shows
 const CLASHES = 0;    // and how much less likely if it does not
-const TRIES = 64;     // how many ways to read the page are tried
+const TRIES = 32;     // how many ways to read the page are tried. Twice as many hardly ever gave another answer
 const guessesOf = lines => lines.map(l => l.alts.length ? l.alts : [['', 0]]);
 // lines: [{ alts: [[text, log chance], ...] }], top to bottom. judge(texts) marks a page (engine.js). Returns the likely ways to read the page
 function waysToRead(lines, judge, tries = TRIES) {

@@ -42,7 +42,8 @@ function signsOf(s) {
 }
 
 function loadSense(m, tokens) {
-  const net = loadReader({ ...m, tokens }), id = new Map(tokens.map((t, i) => [t, i])), known = new Map(); // known: pages begun before, so a new line costs only itself
+  const net = loadReader({ ...m, tokens, spare: 4e6 }), id = new Map(tokens.map((t, i) => [t, i])), known = new Map(); // known: pages begun before, so a new line costs only itself
+  let held = 0; // how many signs are in there, at 9 KB each
   const END = tokens.length, ODD = END + 1, { d, h, L, f, at } = net, D = d / h, S = 1 / Math.sqrt(D), LONGEST = m.T, loops = m.loops || 1;
   // Reads some more signs after `before` (everything above them). Gives the chance of each next sign, and what later lines need to look back on
   function read(before, signs) {
@@ -92,7 +93,7 @@ function loadSense(m, tokens) {
     let log = above.next[ids[0]];
     for (let t = 0; t + 1 < now.T; t++) log += now.y[t * now.C + ids[t + 1]];
     got = { ...now, log, y: null };
-    if (known.size > 600) known.clear();
+    if ((held += now.T) > 4000) { known.clear(); held = now.T; }
     known.set(key, got);
     return got;
   }
