@@ -166,7 +166,6 @@ li input:focus { outline: 0; }
 .unsure .say, .unread .say, .aside .say { color: var(--soft); }
 /* The live check's "?", a little way after the writing so there is room to carry on */
 .query .pen button { position: absolute; z-index: 1; left: min(calc(55px + var(--end) + 20px), calc(100% - 48px)); display: grid; place-items: center; top: -1px; width: 44px; height: 44px; border-radius: 22px; font: 600 22px/1 var(--ui); color: var(--care); animation: appear .35s var(--ease); }
-.pen-mode .query:not(.typed) .pen button { top: 42px; } .pen-mode .query.typed .pen button { top: 122px; }
 @keyframes appear { from { opacity: 0; } }
 .wrong:not(.soft) input { text-decoration: underline wavy 1.5px var(--wrong); text-underline-offset: 6px; }
 
@@ -184,7 +183,7 @@ li input:focus { outline: 0; }
 .pen-mode.reading li.blank input { display: none; }
 .pen-mode li input:focus { color: var(--text); }
 .pen-mode .query .pen button { top: calc(50% - 22px); }
-.pen-mode .say:not(:empty) { position: absolute; z-index: 3; left: 62px; top: calc(100% + var(--gap, 42px)); max-width: min(560px, calc(100% - 76px)); padding: 8px 14px; align-items: center; border-radius: 18px; background: var(--paper); box-shadow: var(--rim), var(--drop); pointer-events: auto; }
+.pen-mode .say:not(:empty) { position: absolute; z-index: 3; left: 62px; top: calc(100% + var(--gap, 42px)); max-width: min(560px, calc(100% - 76px)); padding: 8px 14px; align-items: center; border-radius: 18px; background: var(--paper); box-shadow: var(--rim), var(--drop); } .pen-mode .say:not(:empty) button { pointer-events: auto; } /* you can write straight through a hint; only its buttons take a tap */
 .pen-mode .say p { top: 0; line-height: 26px; padding: 4px 0; } .pen-mode .say button { margin: 0; }
 .pen-mode .hush .say { display: none; }
 
