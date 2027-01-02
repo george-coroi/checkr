@@ -427,7 +427,9 @@ function written(n) {
 }
 // Is w a fair way to write x? Exactly, to as many decimal places as it has, or rounded to 2 significant figures or more: 311 for 311.018.
 // An answer that comes out short, like 31.25, has no need of rounding to a whole number, so 31 is still a slip
-const fair = (x, w) => Math.abs(x - w.v) <= w.give || (Number.isInteger(w.v) && Math.abs(w.v) >= 10 && Math.abs(x * 1000 - Math.round(x * 1000)) > 1e-4 && [2, 3, 4, 5, 6].some(k => near(w.v, +x.toPrecision(k))))
+// 2.645 for 2.6457…: three places or more, copied from the calculator without rounding
+const cutShort = (x, v, give) => give < 0.001 && give > 1e-8 && Math.abs(x) >= Math.abs(v) && x * v > 0 && Math.abs(x - v) < 2 * give && !near(x * 1e5, Math.round(x * 1e5));
+const fair = (x, w) => Math.abs(x - w.v) <= w.give || cutShort(x, w.v, w.give) || (Number.isInteger(w.v) && Math.abs(w.v) >= 10 && Math.abs(x * 1000 - Math.round(x * 1000)) > 1e-4 && [2, 3, 4, 5, 6].some(k => near(w.v, +x.toPrecision(k))))
   || (Number.isInteger(w.v) && Math.abs(w.v) >= 100 && [3, 4, 5].some(k => near(w.v, +x.toPrecision(k)))); // 863 for 863.28: three figures, as in physics
 // c² = 169 + 144 − 16.33: how far off a sum may be because of the decimals in it
 const slack = (n, whole) => !Array.isArray(n) ? 0 : n[0] === 'num' ? (n[2] ? 0.5000001 * 10 ** -n[2] : whole && n[1] >= 100 ? 0.5 : 0) : n[0] === '+' || n[0] === '-' ? slack(n[1], whole) + slack(n[2], whole)
@@ -556,13 +558,18 @@ function roundedFrom(a, b, lengths) {
     return w ? !(short && !near(x, w.v)) && fair(x, w) : !a.vars.size && !b.vars.size && fairSum(x, b.expr); }
   const p = one(a), n = one(b); // sin(x) = 8sin(75)/12, then sin(x) = 0.644
   if (p && n && !varsOf(p.r).size && !varsOf(n.r).size && varsOf(n.l).size && (written(n.r) || slack(n.r, true)) && sameExpr(p.l, n.l)) return fairSum(value(p.r, {}), n.r);
+  const only = e => e.alts?.length === 1 && e.alts[0].length === 1 && !/^[=≠]/.test(e.alts[0][0].op) ? e.alts[0][0] : null, P = only(a), Q = only(b);
+  if (P && Q && a.vars.size === 1 && b.vars.size === 1 && Q.r[2] && written(Q.r)) { // 3 × 2ⁿ > 1000, then 2ⁿ > 333.3
+    const [v] = a.vars, at = b.vars.has(v) ? uniq(switches(P, v, {})).filter(x => Math.abs(x) < 500) : [], [x] = at, by = Math.max(1e-3, Math.abs(x) * 0.05);
+    return at.length === 1 && Math.abs(value(Q.l, { [v]: x }) - value(Q.r, {})) <= written(Q.r).give && [x - by, x + by].every(t => holds(a, { [v]: t }) === holds(b, { [v]: t }));
+  }
   if (!b.alts || !a.alts || a.vars.size !== 1 || !isEq(a) || !isEq(b)) return false;
   const v = [...a.vars][0];
   const roots = uniq(a.alts.flat().flatMap(r => switches(r, v, {}))).filter(x => holds(a, { [v]: x }) && (!lengths || x > 0));
   if (b.alts.length === 1 && n && isAnswer(n) && !written(n.r) && roots.filter(x => x > 0).some(x => fairSum(x, n.r))) return true; // a = √(510.16)
   return b.alts.length === roots.length && b.text.split(' or ').every(p => {
     const m = p.match(/^\s*(\w)\s*=\s*(-?\s*\d*\.(\d+))\s*$/);
-    return m && m[1] === v && roots.some(x => Math.abs(x - +m[2].replace(/\s/g, '')) <= 0.5000001 * 10 ** -m[3].length);
+    return m && m[1] === v && roots.some(x => { const w = +m[2].replace(/\s/g, ''), give = 0.5000001 * 10 ** -m[3].length; return Math.abs(x - w) <= give || cutShort(x, w, give); });
   });
 }
 
@@ -1394,6 +1401,10 @@ function markAll(lines) {
     if (!wrongAt && line.alts && prev?.said) { // m = 500 g, then m = 0.5 kg
       const [p_, l_] = [prev.said, raw].map(t => { const e = t.split('='); return inUnits(e.length > 2 ? `${e[0]}=${e.at(-1)}` : t); }), [a, b] = p_ && l_ ? [p_, l_].map(tryParse) : [];
       if (a?.alts && b?.alts && (compare(a, b).is === 'same' || roundedFrom(a, b))) { prev = base = line; return say({ is: 'ok' }); }
+      if (p_ && !l_ && one(line) && one(base) && !varsOf(one(line).r).size && sameExpr(one(line).l, one(base).l)) { // t = 5 min, then t = 5 × 60: changing the units
+        const [x, ...more] = raw.split('=').at(-1).replace(/[()\s]/g, '').split(/[×*/÷]/), n = value(one(base).r, {});
+        if (more.length && near(+x, n) && more.every(k => /^(?:10+|60|3600|24)$/.test(k))) { again(); return say({ is: 'start' }); }
+      }
     }
     if (!wrongAt && one(line) && one(base) && /%\s*$/.test(raw) && /[×*x]\s*100(?!\d)/.test(base.said)) { const n = tryParse(raw.replace(/%\s*$/, '')); if (n && (compare(base, n).is === 'same' || roundedFrom(base, n))) { prev = base = n; return say({ is: 'ok' }); } } // y = 45/60 × 100, then y = 75%
     if (!wrongAt && one(line) && one(base) && [one(line), one(base)].every(e => e.l[0] === 'fn' && /^(sin|cos|tan)$/.test(e.l[1]) && !varsOf(e.r).size) && one(line).l[1] !== one(base).l[1]) { again(); return say({ is: 'start' }); } // sin θ = 3/5, then cos θ = 4/5
