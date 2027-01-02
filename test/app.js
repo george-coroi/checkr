@@ -124,7 +124,7 @@ let reader = null, jobN = 0;
 const jobs = new Map();
 function worker() {
   if (reader) return reader;
-  reader = new Worker('reader.worker.js?25cb23af');
+  reader = new Worker('reader.worker.js?1eb521ae');
   reader.onmessage = ({ data }) => { jobs.get(data.id)?.(data.got); jobs.delete(data.id); };
   reader.onerror = () => { // try afresh next time
     reader.terminate(); reader = null;

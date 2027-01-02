@@ -1,5 +1,5 @@
 // Reads lines of handwriting beside the page, so the pen never has to wait for it
-importScripts('line.model.js?be41ec92', 'picture.model.js?a53efaa8', 'sense.model.js?5d311b37', 'line.js?e257d1bd', 'picture.js?1e8b9428', 'sense.js?31f357d2', 'page.js?f198745d', 'engine.js?e323d642');
+importScripts('line.model.js?869af526', 'picture.model.js?a53efaa8', 'sense.model.js?5d311b37', 'line.js?e257d1bd', 'picture.js?1e8b9428', 'sense.js?31f357d2', 'page.js?f198745d', 'engine.js?e323d642');
 const net = loadReader(READER);
 net.pic = loadPicture(PICTURE, net.tokens); // the second opinion
 const small = loadSense(SENSE, net.tokens); // the small model, which knows how working goes
